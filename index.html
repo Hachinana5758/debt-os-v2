@@ -213,7 +213,7 @@
     .badge-gold { background: var(--gold-soft); color: var(--gold); }
     .badge-sage { background: var(--sage-soft); color: var(--sage); }
     .badge-amber { background: var(--amber-soft); color: var(--amber); }
-    .badge-terra { background: var(--terracotta-soft); color: var(--terracotta); }
+    .badge-terra, .badge-terracotta { background: var(--terracotta-soft); color: var(--terracotta); }
     .badge-reserve-gold { background: rgba(223, 198, 155, 0.18); color: #EBD5AE; border: 1px solid rgba(223, 198, 155, 0.34); }
 
     .btn-espresso {
@@ -1186,6 +1186,7 @@
                         <div class="pt-3 flex items-center justify-between gap-2" style="border-top:1px solid rgba(223,198,155,0.22)">
                           <div class="text-xs" style="color:rgba(250,246,238,0.76)">ขั้นต่ำ <strong style="color:#FFFDF9" class="amt">${fmtBaht(acc.minPayment)}</strong> · วันที่ ${acc.dueDay}</div>
                           <div class="flex items-center gap-1.5">
+                            ${acc.scannedReport && (acc.scannedReport.items || []).length ? `<button data-scan-items-acc="${acc.id}" class="px-2.5 py-1 rounded-full text-xs cursor-pointer" style="background:rgba(223,198,155,0.18); color:#EBD5AE">รายการ (${acc.scannedReport.items.length})</button>` : ''}
                             <button data-edit-acc="${acc.id}" class="px-2.5 py-1 rounded-full text-xs cursor-pointer" style="background:rgba(255,255,255,0.1); color:#FAF6EE">แก้</button>
                             <button data-del-acc="${acc.id}" class="px-2.5 py-1 rounded-full text-xs cursor-pointer" style="background:rgba(255,255,255,0.1); color:#F3B4AD">ลบ</button>
                             <button data-pay-acc="${acc.id}" class="btn-gold-fill px-3.5 py-1 text-xs">จ่าย</button>
@@ -1209,6 +1210,7 @@
                       <div class="pt-3 hairline-t flex items-center justify-between gap-2">
                         <div class="text-xs" style="color:var(--ink-muted)">ขั้นต่ำ <strong style="color:var(--ink)" class="amt">${fmtBaht(acc.minPayment)}</strong></div>
                         <div class="flex items-center gap-1.5">
+                          ${acc.scannedReport && (acc.scannedReport.items || []).length ? `<button data-scan-items-acc="${acc.id}" class="btn-silk px-2.5 py-1 text-xs">รายการ (${acc.scannedReport.items.length})</button>` : ''}
                           <button data-edit-acc="${acc.id}" class="btn-silk px-2.5 py-1 text-xs">แก้</button>
                           <button data-del-acc="${acc.id}" class="btn-silk px-2.5 py-1 text-xs" style="color:var(--terracotta)">ลบ</button>
                           <button data-pay-acc="${acc.id}" class="btn-espresso px-3.5 py-1 text-xs" ${acc.balance <= 0 ? 'disabled style="opacity:0.4"' : ''}>จ่าย</button>
@@ -1223,7 +1225,7 @@
                 <table class="w-full text-sm border-collapse">
                   <thead><tr class="hairline-b text-xs text-left" style="color:var(--ink-muted)"><th class="py-2.5 pr-3">บัญชี</th><th class="py-2.5 px-3 text-right">คงเหลือ</th><th class="py-2.5 px-3 text-right">ดอก/ปี</th><th class="py-2.5 px-3 text-right">ขั้นต่ำ/ด.</th><th class="py-2.5 px-3 text-center">ที่มา</th><th class="py-2.5 pl-3 text-right">จัดการ</th></tr></thead>
                   <tbody class="hairline-divide">
-                    ${list.map((acc) => `<tr><td class="py-3 pr-3"><div class="font-semibold">${esc(acc.name)}</div><div class="text-xs" style="color:var(--ink-muted)">${esc(getBank(acc.bankId).short)} · วันที่ ${acc.dueDay}</div></td><td class="py-3 px-3 text-right font-bold amt">${fmtBaht(acc.balance)}</td><td class="py-3 px-3 text-right text-xs font-semibold">${fmtPct(acc.apr, 2)}</td><td class="py-3 px-3 text-right amt">${fmtBaht(acc.minPayment)}</td><td class="py-3 px-3 text-center text-xs">${acc.source === 'your_data' ? 'Your Data' : acc.source === 'ocr' ? 'AI OCR' : 'กรอกเอง'}</td><td class="py-3 pl-3 text-right whitespace-nowrap"><button data-pay-acc="${acc.id}" class="btn-espresso px-3 py-1 text-xs mr-1">จ่าย</button><button data-edit-acc="${acc.id}" class="btn-silk px-2.5 py-1 text-xs">แก้</button></td></tr>`).join('')}
+                    ${list.map((acc) => `<tr><td class="py-3 pr-3"><div class="font-semibold">${esc(acc.name)}</div><div class="text-xs" style="color:var(--ink-muted)">${esc(getBank(acc.bankId).short)} · วันที่ ${acc.dueDay}</div></td><td class="py-3 px-3 text-right font-bold amt">${fmtBaht(acc.balance)}</td><td class="py-3 px-3 text-right text-xs font-semibold">${fmtPct(acc.apr, 2)}</td><td class="py-3 px-3 text-right amt">${fmtBaht(acc.minPayment)}</td><td class="py-3 px-3 text-center text-xs">${acc.source === 'your_data' ? 'Your Data' : acc.source === 'ocr' ? 'AI OCR' : 'กรอกเอง'}</td><td class="py-3 pl-3 text-right whitespace-nowrap">${acc.scannedReport && (acc.scannedReport.items || []).length ? `<button data-scan-items-acc="${acc.id}" class="btn-silk px-2.5 py-1 text-xs mr-1">รายการ (${acc.scannedReport.items.length})</button>` : ''}<button data-pay-acc="${acc.id}" class="btn-espresso px-3 py-1 text-xs mr-1">จ่าย</button><button data-edit-acc="${acc.id}" class="btn-silk px-2.5 py-1 text-xs">แก้</button></td></tr>`).join('')}
                   </tbody>
                 </table>
               </div>
@@ -1477,19 +1479,419 @@
     /* =========================================================================
        ZERO-FRICTION ONBOARDING MODAL (Real File Upload AI OCR + BoT "Your Data")
        ========================================================================= */
-    function parseUploadedStatementText(text, filename) {
-      const clean = String(text || '');
-      const matchBankId = (str) => {
-        const up = String(str || '').toUpperCase();
-        const found = BANKS.find((b) => up.includes(b.id) || up.includes(b.short.toUpperCase()) || up.includes(b.name.toUpperCase()));
-        if (found) return found.id;
-        if (up.includes('KRUNGSRI') || up.includes('กรุงศรี')) return 'BAY';
-        if (up.includes('KASIKORN') || up.includes('กสิกร')) return 'KBANK';
-        if (up.includes('SIAM') || up.includes('CARDX') || up.includes('ไทยพาณิชย์')) return 'SCB';
-        if (up.includes('BANGKOK') || up.includes('กรุงเทพ')) return 'BBL';
-        if (up.includes('KRUNGTHAI') || up.includes('กรุงไทย')) return 'KTB';
-        return null;
+    function parseCsvLine(line, delimiter = ',') {
+      const cols = [];
+      let cur = '', inQuotes = false;
+      const str = String(line || '');
+      for (let i = 0; i < str.length; i++) {
+        const ch = str[i];
+        if (ch === '"') {
+          if (inQuotes && str[i + 1] === '"') { cur += '"'; i++; }
+          else inQuotes = !inQuotes;
+        } else if (ch === delimiter && !inQuotes) {
+          cols.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      cols.push(cur.trim());
+      return cols;
+    }
+
+    function detectCsvDelimiter(lines, filename = '') {
+      if (!lines || lines.length < 2) return null;
+      const lowerFn = String(filename || '').toLowerCase();
+      const first = lines[0] || '';
+      const second = lines[1] || '';
+      const candidates = ['\t', ',', ';'];
+      for (const d of candidates) {
+        if (!first.includes(d)) continue;
+        // Never treat Thai/English prose with formatted numbers like "120,000" as CSV unless explicitly .csv/.tsv
+        if (d === ',' && !lowerFn.endsWith('.csv') && /\d,\d{3}/.test(first)) continue;
+        const c0 = parseCsvLine(first, d);
+        const c1 = parseCsvLine(second, d);
+        if (c0.length >= 2 && c1.length >= 2 && Math.abs(c0.length - c1.length) <= 1) {
+          if (lowerFn.endsWith('.csv') || lowerFn.endsWith('.tsv')) return d;
+          const headerLooksNonNumeric = c0.every((col) => col.length > 0 && col.length <= 36 && !/\d{2,}/.test(col));
+          if (headerLooksNonNumeric) return d;
+        }
+      }
+      return null;
+    }
+
+    function matchBankIdFromText(str) {
+      const up = String(str || '').toUpperCase();
+      const found = BANKS.find((b) => up.includes(b.id.toUpperCase()) || up.includes(b.short.toUpperCase()) || up.includes(b.name.toUpperCase()));
+      if (found) return found.id;
+      if (up.includes('KRUNGSRI') || up.includes('FIRSTCHOICE') || up.includes('FIRST CHOICE') || up.includes('กรุงศรี')) return 'BAY';
+      if (up.includes('KASIKORN') || up.includes('K-BANK') || up.includes('กสิกร')) return 'KBANK';
+      if (up.includes('SIAM') || up.includes('CARDX') || up.includes('ไทยพาณิชย์')) return 'SCB';
+      if (up.includes('BANGKOK') || up.includes('กรุงเทพ')) return 'BBL';
+      if (up.includes('KRUNGTHAI') || up.includes('กรุงไทย')) return 'KTB';
+      if (up.includes('CITI') || up.includes('TMRW')) return 'UOB';
+      if (up.includes('TMB') || up.includes('THANACHART') || up.includes('ทีทีบี')) return 'ttb';
+      if (up.includes('AEON') || up.includes('อิออน')) return 'AEON';
+      if (up.includes('UMAY') || up.includes('ยูเมะ')) return 'UMAY';
+      if (up.includes('GSB') || up.includes('ออมสิน')) return 'GSB';
+      return null;
+    }
+
+    function classifyStatementItem(desc, isCredit = false) {
+      const raw = String(desc || '');
+      const up = raw.toUpperCase();
+      if (isCredit || /(PAYMENT|THANK\s*YOU|AUTO\s*DEBIT|CASHBACK|REFUND|CREDIT\s*ADJUST|ชำระเงิน|รับชำระ|เครดิตเงินคืน|คืนเงิน|จ่ายชำระ|หักบัญชีอัตโนมัติ)/i.test(raw)) {
+        return { kind: 'payment', category: 'ชำระเงิน / เครดิตคืน', isCredit: true };
+      }
+      if (/(INTEREST|FINANCE\s*CHARGE|LATE\s*FEE|ANNUAL\s*FEE|CASH\s*ADVANCE\s*FEE|COLLECTION\s*FEE|STAMP\s*DUTY|VAT|TAX|ดอกเบี้ย|ค่าธรรมเนียม|ค่าปรับ|ค่าติดตาม|ภาษีมูลค่าเพิ่ม|อากรแสตมป์)/i.test(raw)) {
+        return { kind: 'interest_fee', category: 'ดอกเบี้ย / ค่าธรรมเนียม', isCredit: false };
+      }
+      if (/(INSTALLMENT|IPP|SABAI|SMART\s*PAY|PAYLITE|DEEJUNG|SO\s*GOOD|SPAYLATER|0%|ผ่อนชำระ|ผ่อน|งวดที่|แบ่งจ่าย|ดีจัง)/i.test(raw)) {
+        return { kind: 'installment', category: 'ผ่อนชำระ / งวด', isCredit: false };
+      }
+      if (/(CASH\s*ADVANCE|ATM|WITHDRAW|TRANSFER|เบิกถอน|กดเงินสด|โอนเงินสด)/i.test(raw)) {
+        return { kind: 'charge', category: 'เบิกถอน / เงินสด', isCredit: false };
+      }
+      if (/(SHOPEE|LAZADA|TIKTOK|CENTRAL|ROBINSON|LOTUS|BIG\s*C|TOPS|MAKRO|7-?ELEVEN|CP\s*ALL|APPLE|AMAZON|UNIQLO|WATSONS|EVEANDBOY|IKEA|HOMEPRO|POWER\s*BUY|JIB|ADVICE|ช้อปปิ้ง|ห้าง)/i.test(up)) {
+        return { kind: 'charge', category: 'ช้อปปิ้ง / ค้าปลีก', isCredit: false };
+      }
+      if (/(GRAB\s*FOOD|GRABFOOD|LINEMAN|LINE\s*MAN|FOODPANDA|STARBUCKS|CAFE|COFFEE|AMAZON\s*CAFE|MK\s*REST|KFC|MCDONALD|SIZZLER|SHABU|SUSHI|RESTAURANT|BAKERY|BAR\s*B\s*Q|SWENSEN|AFTER\s*YOU|อาหาร|กาแฟ|เครื่องดื่ม)/i.test(raw)) {
+        return { kind: 'charge', category: 'อาหาร / เครื่องดื่ม', isCredit: false };
+      }
+      if (/(PTT|SHELL|BANGCHAK|CALTEX|ESSO|SUSCO|GRAB(?!FOOD)|BOLT|BTS|MRT|BEM|EASY\s*PASS|M-PASS|EXAT|AIRASIA|NOK\s*AIR|THAI\s*AIR|AGODA|BOOKING|TRIP\.COM|HOTEL|น้ำมัน|ทางด่วน|เดินทาง|โรงแรม)/i.test(raw)) {
+        return { kind: 'charge', category: 'เดินทาง / น้ำมัน', isCredit: false };
+      }
+      if (/(AIS|TRUE|DTAC|NT|3BB|MEA|PEA|MWA|NETFLIX|SPOTIFY|YOUTUBE|GOOGLE|ICLOUD|OPENAI|CHATGPT|CLAUDE|ADOBE|MICROSOFT|INSURANCE|AIA|FWD|ALLIANZ|MUANG\s*THAI|ไฟฟ้า|ประปา|อินเทอร์เน็ต|โทรศัพท์|ประกัน)/i.test(raw)) {
+        return { kind: 'charge', category: 'บิล / สมาชิก / ประกัน', isCredit: false };
+      }
+      return { kind: 'charge', category: 'รายการใช้จ่ายทั่วไป', isCredit: false };
+    }
+
+    function summarizeScanItems(items) {
+      let chargeCount = 0, chargeTotal = 0;
+      let installmentCount = 0, installmentTotal = 0;
+      let interestFeeCount = 0, interestFeeTotal = 0;
+      let paymentCount = 0, paymentTotal = 0;
+      let summaryCount = 0, accountCount = 0;
+      const catMap = {};
+      for (const it of items) {
+        const amt = Number(it.amount) || 0;
+        if (it.kind === 'payment') { paymentCount++; paymentTotal += amt; }
+        else if (it.kind === 'interest_fee') { interestFeeCount++; interestFeeTotal += amt; }
+        else if (it.kind === 'installment') { installmentCount++; installmentTotal += amt; }
+        else if (it.kind === 'charge') { chargeCount++; chargeTotal += amt; }
+        else if (it.kind === 'summary') { summaryCount++; }
+        else if (it.kind === 'account') { accountCount++; }
+        if (it.kind === 'charge' || it.kind === 'installment' || it.kind === 'interest_fee') {
+          const cat = it.category || 'รายการใช้จ่ายทั่วไป';
+          if (!catMap[cat]) catMap[cat] = { category: cat, count: 0, total: 0 };
+          catMap[cat].count++;
+          catMap[cat].total += amt;
+        }
+      }
+      const topCategories = Object.values(catMap).sort((a, b) => b.total - a.total).slice(0, 5);
+      return {
+        totalCount: items.length,
+        chargeCount, chargeTotal,
+        installmentCount, installmentTotal,
+        spendTotal: chargeTotal + installmentTotal,
+        spendCount: chargeCount + installmentCount,
+        interestFeeCount, interestFeeTotal,
+        paymentCount, paymentTotal,
+        summaryCount, accountCount,
+        topCategories,
       };
+    }
+
+    function parseStatementLineItems(text, filename, meta = {}) {
+      const clean = String(text || '');
+      const rawLines = clean.split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+      const items = [];
+      const seenKeys = new Set();
+      const pushItem = (it) => {
+        const desc = String(it.description || '').replace(/\s+/g, ' ').trim();
+        const amt = Math.abs(Number(it.amount) || 0);
+        if (!desc || !(amt > 0)) return;
+        const key = `${it.kind}|${it.date || ''}|${desc.toLowerCase().slice(0, 40)}|${amt.toFixed(2)}`;
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+        items.push({
+          id: `scan_${items.length}`,
+          date: it.date || '',
+          description: desc.slice(0, 90),
+          amount: amt,
+          kind: it.kind || 'charge',
+          category: it.category || 'รายการใช้จ่ายทั่วไป',
+          isCredit: Boolean(it.isCredit),
+          metaText: it.metaText || '',
+          rawLine: it.rawLine || '',
+        });
+      };
+
+      const lowerFn = String(filename || '').toLowerCase();
+
+      // 1. JSON files
+      if (lowerFn.endsWith('.json') || (clean.trim().startsWith('{') || clean.trim().startsWith('['))) {
+        try {
+          const parsed = JSON.parse(clean);
+          const accList = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.accounts) ? parsed.accounts : []);
+          const txList = !Array.isArray(parsed) && Array.isArray(parsed.transactions) ? parsed.transactions
+            : (!Array.isArray(parsed) && Array.isArray(parsed.items) ? parsed.items : []);
+          if (accList.length) {
+            for (const a of accList) {
+              const amt = Number(a.balance ?? a.amount ?? 0);
+              if (amt > 0) {
+                const bankShort = a.bankId ? getBank(matchBankIdFromText(a.bankId) || 'OTHER').short : '';
+                pushItem({
+                  date: a.dueDay ? `ครบกำหนดวันที่ ${a.dueDay}` : (a.date || ''),
+                  description: a.name || a.description || 'บัญชีนำเข้า',
+                  amount: amt,
+                  kind: a.balance != null ? 'account' : classifyStatementItem(a.description || a.name, amt < 0).kind,
+                  category: a.balance != null ? `บัญชีหนี้${bankShort ? ` · ${bankShort}` : ''}` : classifyStatementItem(a.description || a.name, amt < 0).category,
+                  isCredit: amt < 0,
+                  metaText: a.apr ? `ดอก ${a.apr}%/ปี${a.minPayment ? ` · ขั้นต่ำ ${fmtBaht(a.minPayment)}` : ''}` : '',
+                });
+              }
+            }
+          }
+          if (txList.length) {
+            for (const t of txList) {
+              const rawAmt = Number(t.amount ?? t.value ?? 0);
+              const cls = classifyStatementItem(t.description || t.name || t.merchant || '', rawAmt < 0 || t.type === 'credit');
+              pushItem({
+                date: t.date || t.transDate || '',
+                description: t.description || t.name || t.merchant || 'รายการจาก JSON',
+                amount: Math.abs(rawAmt),
+                kind: cls.kind,
+                category: t.category || cls.category,
+                isCredit: cls.isCredit,
+              });
+            }
+          }
+          if (items.length) {
+            return { items, summary: summarizeScanItems(items), rawLines, fileType: 'json', isTransactionCsv: false, ...meta };
+          }
+        } catch {}
+      }
+
+      // 2. CSV / TSV files
+      const delim = detectCsvDelimiter(rawLines, filename);
+      if (delim && rawLines.length >= 2) {
+        const headers = parseCsvLine(rawLines[0], delim).map((h) => h.toLowerCase());
+        const hasAccountCols = headers.some((h) => /balance|apr|minpayment|creditlimit|ยอดค้าง|ดอกเบี้ย|ขั้นต่ำ/.test(h));
+        const hasTxCols = headers.some((h) => /date|วันที่|merchant|desc|detail|รายการ|ร้านค้า|debit|credit|amount|จำนวนเงิน/.test(h)) && !hasAccountCols;
+        const dateIdx = headers.findIndex((h) => /date|วันที่|trans/.test(h));
+        const descIdx = headers.findIndex((h) => /desc|detail|merchant|item|name|รายการ|ร้านค้า|ชื่อ/.test(h));
+        const amtIdx = headers.findIndex((h) => /amount|total|debit|balance|ยอด|จำนวนเงิน/.test(h));
+        const creditIdx = headers.findIndex((h) => /credit|ชำระ|คืน/.test(h) && !/limit|card/.test(h));
+        const aprIdx = headers.findIndex((h) => /apr|rate|ดอก/.test(h));
+        const minIdx = headers.findIndex((h) => /min|ขั้นต่ำ/.test(h));
+        const dueIdx = headers.findIndex((h) => /due|ครบกำหนด/.test(h));
+
+        for (let i = 1; i < rawLines.length; i++) {
+          const cols = parseCsvLine(rawLines[i], delim);
+          if (!cols.length) continue;
+          const parseNum = (v) => {
+            const s = String(v || '').trim();
+            const neg = s.startsWith('-') || s.endsWith('-') || /\bCR\b/i.test(s);
+            const n = Number(s.replace(/[^0-9.]/g, ''));
+            return (!s || isNaN(n)) ? NaN : (neg ? -n : n);
+          };
+          if (hasAccountCols) {
+            const name = cols[descIdx >= 0 ? descIdx : 0] || `บัญชี #${i}`;
+            const bal = amtIdx >= 0 ? Math.abs(parseNum(cols[amtIdx])) : (cols.map(parseNum).find((n) => !isNaN(n) && Math.abs(n) >= 100) || 0);
+            const apr = aprIdx >= 0 ? Math.abs(parseNum(cols[aprIdx])) : NaN;
+            const minP = minIdx >= 0 ? Math.abs(parseNum(cols[minIdx])) : NaN;
+            const due = dueIdx >= 0 ? Math.abs(parseNum(cols[dueIdx])) : NaN;
+            const bId = matchBankIdFromText(rawLines[i]);
+            if (bal > 0) {
+              pushItem({
+                date: !isNaN(due) && due >= 1 && due <= 31 ? `ครบกำหนดวันที่ ${due}` : '',
+                description: name,
+                amount: bal,
+                kind: 'account',
+                category: `บัญชีหนี้${bId ? ` · ${getBank(bId).short}` : ''}`,
+                isCredit: false,
+                metaText: `${!isNaN(apr) ? `ดอก ${apr}%/ปี` : ''}${!isNaN(minP) && minP > 0 ? `${!isNaN(apr) ? ' · ' : ''}ขั้นต่ำ ${fmtBaht(minP)}` : ''}`,
+                rawLine: rawLines[i],
+              });
+            }
+          } else {
+            const dateStr = dateIdx >= 0 ? cols[dateIdx] : '';
+            const desc = (descIdx >= 0 ? cols[descIdx] : cols.find((c) => /[A-Za-zก-๙]{2,}/.test(c) && c !== dateStr)) || `รายการ #${i}`;
+            let rawAmt = amtIdx >= 0 ? parseNum(cols[amtIdx]) : NaN;
+            let isCr = false;
+            if ((isNaN(rawAmt) || rawAmt === 0) && creditIdx >= 0) {
+              const crVal = parseNum(cols[creditIdx]);
+              if (!isNaN(crVal) && crVal !== 0) { rawAmt = Math.abs(crVal); isCr = true; }
+            }
+            if (isNaN(rawAmt) || rawAmt === 0) {
+              const fallbackNums = cols.map(parseNum).filter((n) => !isNaN(n) && n !== 0);
+              if (fallbackNums.length) rawAmt = fallbackNums[fallbackNums.length - 1];
+            }
+            if (!isNaN(rawAmt) && rawAmt !== 0) {
+              if (rawAmt < 0) isCr = true;
+              const cls = classifyStatementItem(desc, isCr);
+              pushItem({
+                date: dateStr,
+                description: desc,
+                amount: Math.abs(rawAmt),
+                kind: cls.kind,
+                category: cls.category,
+                isCredit: cls.isCredit,
+                rawLine: rawLines[i],
+              });
+            }
+          }
+        }
+        if (items.length) {
+          return { items, summary: summarizeScanItems(items), rawLines, fileType: 'csv', isTransactionCsv: hasTxCols && !hasAccountCols, ...meta };
+        }
+      }
+
+      // 3. Free-form PDF / Image OCR / TXT / Pasted Statement & SMS Line-Item Extraction
+      const TH_MON = '(?:ม\\.?ค\\.?|ก\\.?พ\\.?|มี\\.?ค\\.?|เม\\.?ย\\.?|พ\\.?ค\\.?|มิ\\.?ย\\.?|ก\\.?ค\\.?|ส\\.?ค\\.?|ก\\.?ย\\.?|ต\\.?ค\\.?|พ\\.?ย\\.?|ธ\\.?ค\\.?)';
+      const EN_MON = '(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC)';
+      const DATE_TOKEN = `(?:\\d{1,2}[\\/\\-.]\\d{1,2}(?:[\\/\\-.]\\d{2,4})?|\\d{4}[\\/\\-.]\\d{1,2}[\\/\\-.]\\d{1,2}|\\d{1,2}\\s+${TH_MON}(?:\\s*\\d{2,4})?|\\d{1,2}\\s+${EN_MON}(?:\\s*\\d{2,4})?|${EN_MON}\\s+\\d{1,2}(?:,?\\s*\\d{2,4})?)`;
+      const DATE_START_RE = new RegExp(`^(${DATE_TOKEN})\\s+(?:(${DATE_TOKEN})\\s+)?(.+)$`, 'i');
+      const END_AMT_RE = /(?:฿|THB|บาท)?\s*(-?\d{1,3}(?:,\d{3})*(?:\.\d{2})|-?\d{1,3}(?:,\d{3})+)\s*(CR|DR|-|บาท|THB|฿)?\s*$/i;
+      const SUMMARY_LABEL_RULES = [
+        { re: /(?:ยอดค้างชำระ(?:รวม|ทั้งหมด)?|ยอดเรียกเก็บ(?:รวม|ทั้งหมด)?|ยอดชำระเต็มจำนวน|total\s*(?:new\s*)?balance|new\s*balance|statement\s*balance|total\s*amount\s*due)/i, label: 'ยอดค้างชำระรวม / ยอดเรียกเก็บ' },
+        { re: /(?:ยอดชำระขั้นต่ำ|ชำระขั้นต่ำ|ขั้นต่ำ|minimum\s*(?:payment|due))/i, label: 'ยอดชำระขั้นต่ำ' },
+        { re: /(?:ยอดยกมา|ยอดค้างรอบก่อน|previous\s*balance|beginning\s*balance)/i, label: 'ยอดยกมา (รอบก่อน)' },
+        { re: /(?:ยอดใช้จ่าย(?:รอบนี้|ใหม่)?|รายการใช้จ่ายรวม|new\s*charges|purchases|total\s*spending)/i, label: 'ยอดใช้จ่ายรอบนี้' },
+        { re: /(?:ยอดชำระแล้ว|ยอดชำระรอบก่อน|payments?\s*(?:received|&?\s*credits?)|thank\s*you)/i, label: 'ยอดชำระเงิน / เครดิตคืน', isPayment: true },
+        { re: /(?:ดอกเบี้ย(?:และค่าธรรมเนียม)?|interest\s*charge|finance\s*charge)/i, label: 'ดอกเบี้ย / ค่าธรรมเนียม', isInterest: true },
+        { re: /(?:วงเงินอนุมัติ|วงเงินบัตร|credit\s*limit)/i, label: 'วงเงินอนุมัติ' },
+        { re: /(?:วงเงินคงเหลือ|available\s*credit)/i, label: 'วงเงินคงเหลือ' },
+      ];
+      const NOISE_LINE_RE = /^(?:page\s*\d+|หน้า\s*\d+|tel\.?|call\s*center|โทร\.?\s*0|www\.|https?:|เลขที่บัญชี|เลขที่บัตร|card\s*no|account\s*no|tax\s*id|เลขประจำตัวผู้เสียภาษี|^\d{4}[\s-*xX]+\d{4}$)/i;
+
+      // Also expand single-line SMS/text separated by bullet/semicolon/pipe
+      const candidateLines = [];
+      for (const line of rawLines) {
+        if (rawLines.length <= 3 && /[•|;]/.test(line)) {
+          line.split(/[•|;]+/).map((s) => s.trim()).filter(Boolean).forEach((p) => candidateLines.push(p));
+        } else {
+          candidateLines.push(line);
+        }
+      }
+
+      for (const line of candidateLines) {
+        if (line.length < 4 || NOISE_LINE_RE.test(line)) continue;
+
+        // A. Dated transaction row
+        const dMatch = line.match(DATE_START_RE);
+        if (dMatch) {
+          const txDate = dMatch[1].trim();
+          const rest = dMatch[3].trim();
+          const aMatch = rest.match(END_AMT_RE);
+          if (aMatch) {
+            const rawNumStr = aMatch[1].replace(/,/g, '');
+            const suffix = (aMatch[2] || '').toUpperCase();
+            const val = Number(rawNumStr);
+            const desc = rest.slice(0, aMatch.index).replace(/[฿\-–—|:]+$/, '').replace(/\s{2,}/g, ' ').trim();
+            if (!isNaN(val) && Math.abs(val) > 0 && Math.abs(val) < 50000000 && desc.length >= 2 && /[A-Za-zก-๙]/.test(desc)) {
+              const isCr = val < 0 || suffix === 'CR' || suffix === '-';
+              const cls = classifyStatementItem(desc, isCr);
+              pushItem({
+                date: txDate,
+                description: desc,
+                amount: Math.abs(val),
+                kind: cls.kind,
+                category: cls.category,
+                isCredit: cls.isCredit,
+                rawLine: line,
+              });
+              continue;
+            }
+          }
+        }
+
+        // B. Labeled summary / fee / payment lines (supports multiple summary labels on a single SMS line too)
+        let matchedSummary = false;
+        for (const rule of SUMMARY_LABEL_RULES) {
+          const nearRe = new RegExp(`(?:${rule.re.source})[^\\d\\n]{0,24}(-?\\d{1,3}(?:,\\d{3})+(?:\\.\\d{2})?|-?\\d+(?:\\.\\d{2})?)`, 'i');
+          const nearM = line.match(nearRe);
+          if (nearM) {
+            const val = Number(nearM[1].replace(/,/g, ''));
+            if (!isNaN(val) && Math.abs(val) >= 1 && Math.abs(val) < 50000000) {
+              // Skip if this looks like an APR percentage (e.g. "ดอกเบี้ย 16%")
+              const afterStr = line.slice((nearM.index || 0) + nearM[0].length, (nearM.index || 0) + nearM[0].length + 4);
+              if (/^\s*%/.test(afterStr)) continue;
+              const isCr = rule.isPayment || val < 0 || /\bCR\b/i.test(nearM[0]);
+              pushItem({
+                date: 'สรุปยอด',
+                description: rule.label,
+                amount: Math.abs(val),
+                kind: rule.isInterest ? 'interest_fee' : (rule.isPayment ? 'payment' : 'summary'),
+                category: rule.isInterest ? 'ดอกเบี้ย / ค่าธรรมเนียม' : (rule.isPayment ? 'ชำระเงิน / เครดิตคืน' : 'สรุปยอดใบแจ้งหนี้'),
+                isCredit: isCr,
+                rawLine: line,
+              });
+              matchedSummary = true;
+            }
+          }
+        }
+        if (matchedSummary) continue;
+
+        // C. Undated itemized line with descriptive merchant/item + trailing currency amount (e.g. "1. ค่าดอกเบี้ย 1,250.00" or "SHOPEE THAILAND 890.00")
+        const endMatch = line.match(END_AMT_RE);
+        if (endMatch) {
+          const rawNumStr = endMatch[1].replace(/,/g, '');
+          const suffix = (endMatch[2] || '').toUpperCase();
+          const val = Number(rawNumStr);
+          const hasDecimalOrComma = /[,.]/.test(endMatch[1]);
+          const desc = line.slice(0, endMatch.index).replace(/^[\d.)\-•*\s]+/, '').replace(/[฿\-–—|:]+$/, '').trim();
+          if (
+            hasDecimalOrComma &&
+            !isNaN(val) && Math.abs(val) >= 1 && Math.abs(val) < 50000000 &&
+            desc.length >= 3 && desc.length <= 85 &&
+            /[A-Za-zก-๙]{2,}/.test(desc) &&
+            !/^(?:date|วันที่|statement|รอบบัญชี|page|หน้า|ref|เลขที่)/i.test(desc)
+          ) {
+            const isCr = val < 0 || suffix === 'CR' || suffix === '-';
+            const cls = classifyStatementItem(desc, isCr);
+            pushItem({
+              date: '',
+              description: desc,
+              amount: Math.abs(val),
+              kind: cls.kind,
+              category: cls.category,
+              isCredit: cls.isCredit,
+              rawLine: line,
+            });
+          }
+        }
+      }
+
+      // D. Inline SMS / single-paragraph fallback: extract multiple tagged fields from one paragraph
+      if (items.length === 0 && clean.trim().length > 0) {
+        const inlineRules = [
+          { re: /(?:ยอดค้างชำระ|ยอดเรียกเก็บ|ยอดชำระเต็ม|total\s*balance|new\s*balance|amount\s*due|จำนวนเงิน)[^\d]{0,20}(\d[\d,]*(?:\.\d{2})?)/i, label: 'ยอดค้างชำระ / ยอดเรียกเก็บ', kind: 'summary', cat: 'สรุปยอดใบแจ้งหนี้' },
+          { re: /(?:ขั้นต่ำ|minimum(?:\s*payment)?)[^\d]{0,20}(\d[\d,]*(?:\.\d{2})?)/i, label: 'ยอดชำระขั้นต่ำ', kind: 'summary', cat: 'สรุปยอดใบแจ้งหนี้' },
+          { re: /(?:ดอกเบี้ย|interest)[^\d%]{0,16}(\d[\d,]*(?:\.\d{2})?)\s*(?:บาท|THB|฿)/i, label: 'ดอกเบี้ยรอบนี้', kind: 'interest_fee', cat: 'ดอกเบี้ย / ค่าธรรมเนียม' },
+          { re: /(?:วงเงินอนุมัติ|credit\s*limit)[^\d]{0,20}(\d[\d,]*(?:\.\d{2})?)/i, label: 'วงเงินอนุมัติ', kind: 'summary', cat: 'สรุปยอดใบแจ้งหนี้' },
+          { re: /(?:ชำระแล้ว|ยอดชำระ|payment)[^\d]{0,20}(\d[\d,]*(?:\.\d{2})?)/i, label: 'ยอดชำระเงิน', kind: 'payment', cat: 'ชำระเงิน / เครดิตคืน', isCredit: true },
+        ];
+        for (const r of inlineRules) {
+          const m = clean.match(r.re);
+          if (m) {
+            const v = Number(m[1].replace(/,/g, ''));
+            if (v > 0) {
+              pushItem({ date: 'สรุปยอด', description: r.label, amount: v, kind: r.kind, category: r.cat, isCredit: Boolean(r.isCredit) });
+            }
+          }
+        }
+      }
+
+      return { items, summary: summarizeScanItems(items), rawLines, fileType: meta.fileType || 'text', isTransactionCsv: false, ...meta };
+    }
+
+    function parseUploadedStatementText(text, filename, scanReport = null) {
+      const clean = String(text || '');
+      const matchBankId = matchBankIdFromText;
+
       // 1. Try JSON backup or array of accounts
       if ((filename || '').toLowerCase().endsWith('.json')) {
         try {
@@ -1511,41 +1913,104 @@
           }
         } catch {}
       }
-      // 2. Try CSV rows
+
+      // 2. Try CSV / TSV rows (proper quoted CSV parsing + distinguish transaction CSV vs account CSV)
       const lines = clean.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      if (lines.length >= 2 && lines[0].includes(',')) {
-        const headers = lines[0].split(',').map((h) => h.replace(/^"|"$/g, '').trim().toLowerCase());
-        const dueIdx = headers.findIndex((h) => h.includes('due') || h.includes('day') || h.includes('วัน'));
+      const delim = detectCsvDelimiter(lines, filename);
+      if (lines.length >= 2 && delim) {
+        const headers = parseCsvLine(lines[0], delim).map((h) => h.toLowerCase());
+        const isTxCsv = scanReport && scanReport.isTransactionCsv;
+        if (isTxCsv && scanReport.summary) {
+          const totalBal = Math.round(scanReport.summary.spendTotal + scanReport.summary.interestFeeTotal);
+          const matchedBank = matchBankId(clean + ' ' + (filename || ''));
+          const cleanName = String(filename || '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 36);
+          return [{
+            name: cleanName || (matchedBank ? `บัญชี ${getBank(matchedBank).short}` : 'บัญชีจาก Statement CSV'),
+            bankId: matchedBank || 'OTHER',
+            type: 'credit_card',
+            balance: totalBal,
+            apr: 16,
+            minPayment: totalBal > 0 ? Math.max(300, Math.round(totalBal * 0.08)) : 0,
+            dueDay: 15,
+            creditLimit: totalBal > 0 ? Math.round(totalBal * 1.25) : 0,
+            source: 'ocr',
+            unparsed: totalBal <= 0,
+          }];
+        }
+        const nameIdx = headers.findIndex((h) => /name|account|card|บัญชี|ชื่อ/.test(h));
+        const balIdx = headers.findIndex((h) => /balance|ยอดค้าง|คงเหลือ/.test(h));
+        const aprIdx = headers.findIndex((h) => /apr|rate|ดอก/.test(h));
+        const minIdx = headers.findIndex((h) => /min|ขั้นต่ำ/.test(h));
+        const dueIdx = headers.findIndex((h) => /due|day|วัน/.test(h));
+        const limIdx = headers.findIndex((h) => /limit|วงเงิน/.test(h));
         const out = [];
         for (let i = 1; i < lines.length; i++) {
-          const cols = lines[i].split(',').map((c) => c.replace(/^"|"$/g, '').trim());
-          const nums = cols.map((c) => Number(c.replace(/[^0-9.]/g, ''))).filter((n) => !isNaN(n) && n > 0);
+          const cols = parseCsvLine(lines[i], delim);
+          const toNum = (v) => { const n = Number(String(v || '').replace(/[^0-9.]/g, '')); return (!v || isNaN(n)) ? NaN : n; };
+          const nums = cols.map(toNum).filter((n) => !isNaN(n) && n > 0);
           if (nums.length >= 1) {
-            const bal = nums.find((n) => n >= 1000) || nums[0];
-            const apr = nums.find((n) => n > 0 && n <= 35 && n !== bal) || 16;
-            const minP = nums.find((n) => n >= 300 && n < bal && n !== apr) || Math.round(bal * 0.08);
+            const bal = (balIdx >= 0 && !isNaN(toNum(cols[balIdx]))) ? toNum(cols[balIdx]) : (nums.find((n) => n >= 1000) || nums[0]);
+            const apr = (aprIdx >= 0 && !isNaN(toNum(cols[aprIdx]))) ? clamp(toNum(cols[aprIdx]), 0, 36) : (nums.find((n) => n > 0 && n <= 35 && n !== bal) || 16);
+            const minP = (minIdx >= 0 && !isNaN(toNum(cols[minIdx]))) ? toNum(cols[minIdx]) : (nums.find((n) => n >= 300 && n < bal && n !== apr) || Math.round(bal * 0.08));
             const rawDue = dueIdx >= 0 && cols[dueIdx] ? Number(cols[dueIdx].replace(/[^0-9]/g, '')) : NaN;
             const dueDay = (!isNaN(rawDue) && rawDue >= 1 && rawDue <= 31) ? rawDue : 15;
+            const creditLimit = (limIdx >= 0 && !isNaN(toNum(cols[limIdx])) && toNum(cols[limIdx]) > 0) ? toNum(cols[limIdx]) : Math.round(bal * 1.3);
             out.push({
-              name: cols[0] || `บัญชีจาก ${filename}`,
+              name: (nameIdx >= 0 ? cols[nameIdx] : cols[0]) || `บัญชีจาก ${filename}`,
               bankId: matchBankId(lines[i]) || 'OTHER',
-              type: (lines[i].toLowerCase().includes('cash') || apr >= 22) ? 'cash_card' : 'credit_card',
-              balance: bal, apr, minPayment: minP, dueDay, creditLimit: Math.round(bal * 1.3), source: 'ocr', unparsed: false,
+              type: (lines[i].toLowerCase().includes('cash') || lines[i].includes('กดเงินสด') || apr >= 22) ? 'cash_card' : 'credit_card',
+              balance: bal, apr, minPayment: minP, dueDay, creditLimit, source: 'ocr', unparsed: !(bal > 0),
             });
           }
         }
         if (out.length) return out;
       }
-      // 3. Strict real-data extraction from TXT / PDF / OCR / Pasted Bank Text (NEVER invent fake numbers)
-      const commaAmounts = [...clean.matchAll(/(\d{1,3}(?:,\d{3})+(?:\.\d{2})?)/g)].map((m) => Number(m[1].replace(/,/g, ''))).filter((n) => n >= 100);
-      const taggedBalMatch = clean.match(/(?:ยอดค้างชำระ|ยอดเรียกเก็บ|ยอดชำระเต็ม|total\s*balance|new\s*balance|amount\s*due|จำนวนเงิน)[^\d]{0,24}(\d[\d,]*(?:\.\d{2})?)/i);
+
+      // 3. Multi-account lines in TXT / Pasted Portfolio Summary (e.g. multiple lines each mentioning a bank + balance)
+      const multiBankAccounts = [];
+      if (lines.length >= 2 && lines.length <= 20) {
+        for (const ln of lines) {
+          const bId = matchBankId(ln);
+          const hasBalKeyword = /(?:ยอดค้าง|คงเหลือ|balance|หนี้|บัตร|สินเชื่อ|ดอก|ขั้นต่ำ)/i.test(ln);
+          const amtMatches = [...ln.matchAll(/(\d{1,3}(?:,\d{3})+(?:\.\d{2})?)/g)].map((m) => Number(m[1].replace(/,/g, ''))).filter((n) => n >= 500);
+          if (bId && hasBalKeyword && amtMatches.length >= 1) {
+            const bal = amtMatches[0];
+            const pctM = ln.match(/(\d{1,2}(?:\.\d{1,2})?)\s*%/);
+            const apr = pctM ? clamp(Number(pctM[1]), 1, 36) : ((ln.toLowerCase().includes('cash') || ln.includes('กดเงินสด')) ? 25 : 16);
+            const minM = ln.match(/(?:ขั้นต่ำ|min)[^\d]{0,12}(\d[\d,]*(?:\.\d{2})?)/i);
+            const minP = minM ? Number(minM[1].replace(/,/g, '')) : Math.max(300, Math.round(bal * (apr >= 22 ? 0.03 : 0.08)));
+            const dueM = ln.match(/(?:ครบกำหนด|วันที่|due)[^\d]{0,10}(\d{1,2})/i);
+            const dueDay = dueM ? clamp(Number(dueM[1]), 1, 31) : 15;
+            const labelPart = ln.split(/[:\-–|]|ยอด|คงเหลือ|balance/i)[0].trim().slice(0, 32);
+            multiBankAccounts.push({
+              name: labelPart.length >= 2 ? labelPart : `บัญชี ${getBank(bId).short}`,
+              bankId: bId,
+              type: (ln.toLowerCase().includes('cash') || ln.includes('กดเงินสด') || apr >= 22) ? 'cash_card' : 'credit_card',
+              balance: bal, apr, minPayment: minP, dueDay, creditLimit: Math.round(bal * 1.25), source: 'ocr', unparsed: false,
+            });
+          }
+        }
+        if (multiBankAccounts.length >= 2) return multiBankAccounts;
+      }
+
+      // 4. Strict real-data extraction from TXT / PDF / OCR / Pasted Bank Text (NEVER invent fake numbers)
+      const commaAmounts = [...clean.matchAll(/(\d{1,3}(?:,\d{3})+(?:\.\d{2})?)/g)].map((m) => Number(m[1].replace(/,/g, ''))).filter((n) => n >= 100 && n < 50000000);
+      const taggedBalMatch = clean.match(/(?:ยอดค้างชำระ(?:รวม|ทั้งหมด)?|ยอดเรียกเก็บ(?:รวม|ทั้งหมด)?|ยอดชำระเต็ม(?:จำนวน)?|total\s*(?:new\s*)?balance|new\s*balance|statement\s*balance|total\s*amount\s*due|amount\s*due|จำนวนเงิน)[^\d]{0,28}(\d[\d,]*(?:\.\d{2})?)/i);
       const taggedBal = taggedBalMatch ? Number(taggedBalMatch[1].replace(/,/g, '')) : 0;
-      const pctMatch = clean.match(/(\d{1,2}(?:\.\d{1,2})?)\s*%/);
-      const minMatch = clean.match(/(?:ขั้นต่ำ|minimum(?:\s*payment)?)[^\d]{0,20}(\d[\d,]*(?:\.\d{2})?)/i);
-      const dueMatch = clean.match(/(?:ครบกำหนด|due\s*date|วันที่)[^\d]{0,16}(\d{1,2})/i);
+      const limitMatch = clean.match(/(?:วงเงินอนุมัติ|วงเงินบัตร|credit\s*limit)[^\d]{0,24}(\d[\d,]*(?:\.\d{2})?)/i);
+      const parsedLimit = limitMatch ? Number(limitMatch[1].replace(/,/g, '')) : 0;
+      const taggedPctMatch = clean.match(/(?:อัตราดอกเบี้ย|ดอกเบี้ย|interest\s*rate|apr)[^\d\n]{0,16}(\d{1,2}(?:\.\d{1,2})?)\s*%/i);
+      const allPctVals = [...clean.matchAll(/(\d{1,2}(?:\.\d{1,2})?)\s*%/g)].map((m) => Number(m[1])).filter((n) => n >= 1 && n <= 36);
+      const aprVal = taggedPctMatch ? Number(taggedPctMatch[1]) : (allPctVals.length ? allPctVals[0] : NaN);
+      const minMatch = clean.match(/(?:ขั้นต่ำ|minimum(?:\s*payment|\s*due)?)[^\d]{0,24}(\d[\d,]*(?:\.\d{2})?)/i);
+      const dueMatch = clean.match(/(?:ครบกำหนด(?:ชำระ)?|due\s*date|วันครบกำหนด)[^\d]{0,20}(\d{1,2})/i);
       const matchedBank = matchBankId(clean + ' ' + (filename || ''));
-      const bal = taggedBal >= 100 ? taggedBal : (commaAmounts.length ? Math.max(...commaAmounts) : 0);
-      const apr = pctMatch ? clamp(Number(pctMatch[1]), 1, 36) : 16;
+      const spendSum = (scanReport && scanReport.summary) ? Math.round(scanReport.summary.spendTotal + scanReport.summary.interestFeeTotal) : 0;
+      const nonLimitAmounts = parsedLimit > 0 ? commaAmounts.filter((n) => Math.abs(n - parsedLimit) > 0.01) : commaAmounts;
+      const bal = taggedBal >= 100
+        ? taggedBal
+        : (spendSum >= 100 ? spendSum : (nonLimitAmounts.length ? Math.max(...nonLimitAmounts) : (commaAmounts.length ? Math.max(...commaAmounts) : 0)));
+      const apr = (!isNaN(aprVal) && aprVal >= 1) ? clamp(aprVal, 1, 36) : ((clean.toLowerCase().includes('cash') || clean.includes('กดเงินสด')) ? 25 : 16);
       const parsedMin = minMatch ? Number(minMatch[1].replace(/,/g, '')) : 0;
       const minPayment = (parsedMin >= 100 && (bal === 0 || parsedMin <= bal)) ? parsedMin : (bal > 0 ? Math.max(300, Math.round(bal * (apr >= 22 ? 0.03 : 0.08))) : 0);
       const dueDay = dueMatch ? clamp(Number(dueMatch[1]), 1, 31) : 15;
@@ -1558,7 +2023,7 @@
         apr,
         minPayment,
         dueDay,
-        creditLimit: bal > 0 ? Math.round(bal * 1.25) : 0,
+        creditLimit: parsedLimit >= bal && parsedLimit > 0 ? parsedLimit : (bal > 0 ? Math.round(bal * 1.25) : 0),
         source: 'ocr',
         unparsed: bal <= 0,
       }];
@@ -1638,25 +2103,75 @@
       return /\/Encrypt\s*(\d+\s+\d+\s+R|<<)/.test(head) || /\/Encrypt\s*(\d+\s+\d+\s+R|<<)/.test(tail);
     }
 
-    async function extractPdfTextClientSide(bytes, password, filename) {
+    async function extractPdfTextClientSide(bytes, password, filename, onStatus) {
       if (typeof window !== 'undefined' && window.pdfjsLib && typeof window.pdfjsLib.getDocument === 'function') {
         try {
           const task = window.pdfjsLib.getDocument({ data: bytes.slice(0), password: password || undefined });
           const pdf = await task.promise;
-          const maxPages = Math.min(pdf.numPages || 1, 6);
-          let fullText = '';
+          const totalPages = pdf.numPages || 1;
+          const maxPages = Math.min(totalPages, 15);
+          const allPageLines = [];
           for (let p = 1; p <= maxPages; p++) {
+            if (typeof onStatus === 'function') onStatus(`กำลังอ่านข้อความจาก PDF หน้า ${p}/${maxPages}...`);
             const page = await pdf.getPage(p);
             const tc = await page.getTextContent();
-            fullText += ' ' + (tc.items || []).map((it) => it.str || '').join(' ');
+            // Reconstruct real visual lines by grouping items by Y coordinate (within ~3pt) and sorting by X
+            const rowBuckets = [];
+            for (const item of (tc.items || [])) {
+              const str = String(item.str || '').trim();
+              if (!str) continue;
+              const x = (item.transform && item.transform.length >= 6) ? item.transform[4] : 0;
+              const y = (item.transform && item.transform.length >= 6) ? item.transform[5] : 0;
+              let bucket = rowBuckets.find((b) => Math.abs(b.y - y) <= 3.5);
+              if (!bucket) { bucket = { y, parts: [] }; rowBuckets.push(bucket); }
+              bucket.parts.push({ x, str });
+            }
+            rowBuckets.sort((a, b) => b.y - a.y);
+            for (const b of rowBuckets) {
+              b.parts.sort((a, c) => a.x - c.x);
+              const lineStr = b.parts.map((pt) => pt.str).join(' ').replace(/\s+/g, ' ').trim();
+              if (lineStr) allPageLines.push(lineStr);
+            }
           }
+          let fullText = allPageLines.join('\n').trim();
+          let method = 'pdf-text';
+          let previewDataUrl = null;
+
+          // Scanned-image PDF fallback: render up to 2 pages and run local Tesseract OCR
+          if (fullText.replace(/\s+/g, '').length < 20 && typeof window.Tesseract !== 'undefined' && typeof window.Tesseract.recognize === 'function') {
+            const ocrPages = Math.min(totalPages, 2);
+            const ocrChunks = [];
+            for (let p = 1; p <= ocrPages; p++) {
+              if (typeof onStatus === 'function') onStatus(`PDF เป็นภาพสแกน · กำลังรัน AI OCR หน้า ${p}/${ocrPages} (ในเครื่อง 100%)...`);
+              try {
+                const page = await pdf.getPage(p);
+                const viewport = page.getViewport({ scale: 1.8 });
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.round(viewport.width);
+                canvas.height = Math.round(viewport.height);
+                const ctx = canvas.getContext('2d');
+                await page.render({ canvasContext: ctx, viewport }).promise;
+                if (p === 1) {
+                  try { previewDataUrl = canvas.toDataURL('image/png'); } catch {}
+                }
+                const res = await window.Tesseract.recognize(canvas, 'tha+eng');
+                if (res && res.data && res.data.text) ocrChunks.push(res.data.text.trim());
+              } catch {}
+            }
+            const ocrJoined = ocrChunks.join('\n').trim();
+            if (ocrJoined) {
+              fullText = ocrJoined;
+              method = 'pdf-ocr';
+            }
+          }
+
           if (typeof pdf.destroy === 'function') await pdf.destroy();
-          return { ok: true, text: fullText.trim(), unlockedClientSide: Boolean(password) };
+          return { ok: true, text: fullText, pageCount: totalPages, method, previewDataUrl, unlockedClientSide: Boolean(password) };
         } catch (err) {
           if (err && (err.name === 'PasswordException' || String(err.message || '').toLowerCase().includes('password'))) {
             return { ok: false, needPassword: true, wrongPassword: err.code === 2 || Boolean(password) };
           }
-          return { ok: true, text: '', unlockedClientSide: Boolean(password) };
+          return { ok: true, text: '', pageCount: 0, method: 'pdf-text', unlockedClientSide: Boolean(password) };
         }
       }
       const encrypted = detectPdfEncrypted(bytes);
@@ -1667,21 +2182,185 @@
       try {
         const dec = new TextDecoder('latin1').decode(bytes.subarray(0, Math.min(bytes.length, 200000)));
         const matches = dec.match(/[A-Za-z0-9,.:%฿/ -]{6,}/g) || [];
-        readable = matches.join(' ');
+        readable = matches.join('\n');
       } catch {}
-      return { ok: true, text: readable.trim(), unlockedClientSide: Boolean(password) };
+      return { ok: true, text: readable.trim(), pageCount: 1, method: 'pdf-fallback', unlockedClientSide: Boolean(password) };
     }
 
-    async function extractImageTextClientSide(file) {
+    async function extractImageTextClientSide(file, onStatus) {
       if (typeof window !== 'undefined' && window.Tesseract && typeof window.Tesseract.recognize === 'function') {
         try {
+          if (typeof onStatus === 'function') onStatus('กำลังรัน AI OCR อ่านข้อความภาษาไทย + อังกฤษจากรูปภาพ (ในเครื่อง 100%)...');
           const res = await window.Tesseract.recognize(file, 'tha+eng');
-          return { ok: true, text: (res && res.data && res.data.text) ? res.data.text : '' };
+          return { ok: true, text: (res && res.data && res.data.text) ? res.data.text : '', method: 'image-ocr' };
         } catch {
-          return { ok: false, text: '' };
+          return { ok: false, text: '', method: 'image-ocr' };
         }
       }
-      return { ok: false, text: '' };
+      return { ok: false, text: '', method: 'image-ocr' };
+    }
+
+    function renderScannedItemsReportHtml(report, filterKind = 'all', showRaw = false) {
+      if (!report) return '';
+      const allItems = report.items || [];
+      const sum = report.summary || summarizeScanItems(allItems);
+      const rawLines = report.rawLines || [];
+      const filterMatch = (it) => {
+        if (filterKind === 'all') return true;
+        if (filterKind === 'spend') return it.kind === 'charge' || it.kind === 'installment';
+        if (filterKind === 'interest_fee') return it.kind === 'interest_fee';
+        if (filterKind === 'payment') return it.kind === 'payment';
+        if (filterKind === 'summary') return it.kind === 'summary' || it.kind === 'account';
+        return true;
+      };
+      const filtered = allItems.filter(filterMatch);
+      const methodLabel = report.method === 'pdf-ocr'
+        ? `PDF สแกน (AI OCR · ${report.pageCount || 1} หน้า)`
+        : report.method === 'pdf-text'
+          ? `PDF · ${report.pageCount || 1} หน้า`
+          : report.method === 'image-ocr'
+            ? 'รูปภาพ (AI OCR)'
+            : report.fileType === 'csv'
+              ? 'CSV / ตาราง'
+              : report.fileType === 'json'
+                ? 'JSON'
+                : 'ข้อความ / เอกสาร';
+      const kindBadge = (it) => {
+        if (it.kind === 'payment') return 'badge-sage';
+        if (it.kind === 'interest_fee') return 'badge-terra';
+        if (it.kind === 'installment') return 'badge-amber';
+        if (it.kind === 'summary' || it.kind === 'account') return 'badge-gold';
+        return 'soft-well';
+      };
+      const filters = [
+        { id: 'all', label: `ทั้งหมด (${allItems.length})`, count: allItems.length },
+        { id: 'spend', label: `ใช้จ่าย/ผ่อน (${sum.spendCount})`, count: sum.spendCount },
+        { id: 'interest_fee', label: `ดอกเบี้ย/ค่าธรรมเนียม (${sum.interestFeeCount})`, count: sum.interestFeeCount },
+        { id: 'payment', label: `ชำระเงิน/คืนเงิน (${sum.paymentCount})`, count: sum.paymentCount },
+        { id: 'summary', label: `สรุปยอด/บัญชี (${sum.summaryCount + sum.accountCount})`, count: sum.summaryCount + sum.accountCount },
+      ].filter((f) => f.id === 'all' || f.count > 0);
+
+      return `
+        <div class="soft-well p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold flex items-center gap-1.5">
+                <span>📋 รายการที่ตรวจพบในไฟล์</span>
+                <span class="px-2 py-0.5 rounded-full badge-gold">${allItems.length} รายการ</span>
+              </div>
+              <div class="text-xs mt-0.5" style="color:var(--ink-muted)">
+                ไฟล์: <strong style="color:var(--ink)">${esc(report.fileName || 'เอกสารที่อัปโหลด')}</strong> · ${esc(methodLabel)}
+              </div>
+            </div>
+            ${rawLines.length ? `
+              <button type="button" id="ocr-toggle-raw" class="btn-silk px-2.5 py-1 text-xs">
+                ${showRaw ? 'ซ่อนข้อความดิบ' : `ดูข้อความดิบ (${rawLines.length} บรรทัด)`}
+              </button>
+            ` : ''}
+          </div>
+
+          ${allItems.length > 0 ? `
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              <div class="p-2.5 rounded-xl" style="background:var(--surface);border:1px solid var(--line)">
+                <div style="color:var(--ink-muted)">รายการที่พบ</div>
+                <div class="font-bold text-sm mt-0.5">${sum.totalCount} รายการ</div>
+              </div>
+              <div class="p-2.5 rounded-xl" style="background:var(--surface);border:1px solid var(--line)">
+                <div style="color:var(--ink-muted)">ใช้จ่าย / ผ่อน</div>
+                <div class="font-bold text-sm mt-0.5">${fmtBaht(sum.spendTotal)}</div>
+              </div>
+              <div class="p-2.5 rounded-xl" style="background:var(--surface);border:1px solid var(--line)">
+                <div style="color:var(--ink-muted)">ดอกเบี้ย / ค่าธรรมเนียม</div>
+                <div class="font-bold text-sm mt-0.5" style="color:${sum.interestFeeTotal > 0 ? 'var(--terracotta)' : 'var(--ink)'}">${fmtBaht(sum.interestFeeTotal)}</div>
+              </div>
+              <div class="p-2.5 rounded-xl" style="background:var(--surface);border:1px solid var(--line)">
+                <div style="color:var(--ink-muted)">ชำระเงิน / เครดิตคืน</div>
+                <div class="font-bold text-sm mt-0.5" style="color:${sum.paymentTotal > 0 ? 'var(--sage)' : 'var(--ink)'}">${fmtBaht(sum.paymentTotal)}</div>
+              </div>
+            </div>
+
+            ${sum.topCategories.length > 0 ? `
+              <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                <span style="color:var(--ink-muted)">หมวดที่พบ:</span>
+                ${sum.topCategories.map((c) => `
+                  <span class="px-2 py-0.5 rounded-full" style="background:var(--surface);border:1px solid var(--line)">
+                    ${esc(c.category)} <strong>${fmtBaht(c.total)}</strong> (${c.count})
+                  </span>
+                `).join('')}
+              </div>
+            ` : ''}
+
+            ${filters.length > 2 ? `
+              <div class="flex flex-wrap gap-1.5">
+                ${filters.map((f) => `
+                  <button type="button" data-scan-filter="${f.id}" class="px-2.5 py-1 rounded-full text-xs cursor-pointer border ${filterKind === f.id ? 'badge-gold border-[var(--gold)] font-bold' : ''}" style="${filterKind === f.id ? '' : 'background:var(--surface);border-color:var(--line);color:var(--ink-muted)'}">${f.label}</button>
+                `).join('')}
+              </div>
+            ` : ''}
+
+            <div class="rounded-xl overflow-hidden" style="background:var(--surface);border:1px solid var(--line)">
+              <div class="max-h-60 overflow-y-auto divide-y" style="border-color:var(--line)">
+                ${filtered.map((it, idx) => `
+                  <div class="px-3 py-2.5 flex items-start justify-between gap-3 text-xs">
+                    <div class="min-w-0 flex-1">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="font-mono text-[11px]" style="color:var(--ink-subtle)">#${idx + 1}</span>
+                        ${it.date ? `<span class="px-1.5 py-0.5 rounded-md font-medium" style="background:var(--surface-soft);color:var(--ink-muted)">${esc(it.date)}</span>` : ''}
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-medium ${kindBadge(it)}">${esc(it.category)}</span>
+                      </div>
+                      <div class="font-semibold mt-1 break-words" style="color:var(--ink)">${esc(it.description)}</div>
+                      ${it.metaText ? `<div class="text-[11px] mt-0.5" style="color:var(--ink-muted)">${esc(it.metaText)}</div>` : ''}
+                    </div>
+                    <div class="text-right shrink-0 font-bold tabular-nums" style="color:${it.isCredit ? 'var(--sage)' : it.kind === 'interest_fee' ? 'var(--terracotta)' : 'var(--ink)'}">
+                      ${it.isCredit ? '-' : ''}${fmtBaht(it.amount)}
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : `
+            <div class="p-3 rounded-xl text-xs leading-relaxed" style="background:var(--surface);border:1px solid var(--line);color:var(--ink-muted)">
+              ไม่พบรายการย่อยที่มีตัวเลขชัดเจนในไฟล์นี้${rawLines.length ? ` (สแกนได้ข้อความดิบ ${rawLines.length} บรรทัด — กดปุ่ม "ดูข้อความดิบ" ด้านบนเพื่อตรวจสอบ)` : ' (ไฟล์อาจเป็นภาพไม่ชัดหรือไม่มีชั้นข้อความ)'} คุณสามารถกรอกยอดจริงในช่องด้านล่างเพื่อนำเข้าพอร์ตได้ทันที
+            </div>
+          `}
+
+          ${showRaw && rawLines.length ? `
+            <div class="rounded-xl p-3 max-h-44 overflow-y-auto text-[11px] font-mono whitespace-pre-wrap leading-relaxed" style="background:var(--surface);border:1px solid var(--line);color:var(--ink-muted)">${esc(rawLines.slice(0, 120).join('\n'))}${rawLines.length > 120 ? `\n... (อีก ${rawLines.length - 120} บรรทัด)` : ''}</div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function openScannedItemsModal(accountId) {
+      const acc = state.accounts.find((a) => a.id === accountId);
+      if (!acc || !acc.scannedReport) return;
+      let filterKind = 'all';
+      let showRaw = false;
+      const renderInner = () => {
+        openModal(`
+          <div class="panel w-full max-w-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full badge-gold">รายการจากไฟล์ที่สแกน</span>
+                <h2 class="text-base font-bold mt-1.5">${esc(acc.name)} <span class="text-xs font-normal" style="color:var(--ink-muted)">(${esc(getBank(acc.bankId).short)})</span></h2>
+              </div>
+              <button id="m-x" class="text-lg cursor-pointer px-1" style="color:var(--ink-muted)">×</button>
+            </div>
+            ${renderScannedItemsReportHtml(acc.scannedReport, filterKind, showRaw)}
+            <div class="flex justify-end pt-2 hairline-t">
+              <button id="scan-modal-close" class="btn-espresso px-5 py-2 text-xs">ปิดหน้าต่าง</button>
+            </div>
+          </div>
+        `);
+        document.getElementById('m-x').onclick = closeModal;
+        document.getElementById('scan-modal-close').onclick = closeModal;
+        const rawBtn = document.getElementById('ocr-toggle-raw');
+        if (rawBtn) rawBtn.onclick = () => { showRaw = !showRaw; renderInner(); };
+        document.querySelectorAll('[data-scan-filter]').forEach((b) => {
+          b.onclick = () => { filterKind = b.dataset.scanFilter; renderInner(); };
+        });
+      };
+      renderInner();
     }
 
     function openZeroFrictionModal(initialTab = 'ocr') {
@@ -1689,6 +2368,9 @@
       let selectedBanks = new Set(state.openData.connectedBanks || []);
       let consentStep = 'pick'; // 'pick' | 'consent' | 'syncing'
       let extractedItems = null;
+      let scanReport = null;
+      let scanFilterKind = 'all';
+      let scanShowRaw = false;
       let extractedBanner = '';
       let extractedIsWarning = false;
       let previewImageUrl = null;
@@ -1697,7 +2379,9 @@
 
       const clearPreviewUrl = () => {
         if (previewImageUrl) {
-          try { URL.revokeObjectURL(previewImageUrl); } catch {}
+          if (previewImageUrl.startsWith('blob:')) {
+            try { URL.revokeObjectURL(previewImageUrl); } catch {}
+          }
           previewImageUrl = null;
         }
       };
@@ -1707,8 +2391,9 @@
         const openBanks = BANKS.filter((b) => b.openData);
         const hintBankKeys = ['KTC', 'KBANK', 'SCB', 'UOB', 'TTB', 'BAY'];
         const liveAccounts = state.accounts.filter((a) => Number(a.balance) > 0);
+        const modalWidthClass = (isOcr && extractedItems) ? 'max-w-2xl' : 'max-w-xl';
         openModal(`
-          <div class="panel w-full max-w-xl p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+          <div class="panel w-full ${modalWidthClass} p-6 space-y-5 max-h-[90vh] overflow-y-auto">
             <div class="flex items-start justify-between gap-2">
               <div>
                 <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full badge-gold">Zero-Friction Onboarding · ข้อมูลจริง 100%</span>
@@ -1756,11 +2441,11 @@
 
                   <div class="flex justify-between gap-2 pt-2 hairline-t">
                     <button id="pdf-pw-cancel" type="button" class="btn-silk px-4 py-2 text-xs">← เลือกไฟล์อื่น</button>
-                    <button id="pdf-pw-unlock" type="button" class="btn-espresso px-5 py-2 text-xs">🔓 ปลดล็อก &amp; อ่านยอดหนี้จริง</button>
+                    <button id="pdf-pw-unlock" type="button" class="btn-espresso px-5 py-2 text-xs">🔓 ปลดล็อก &amp; อ่านรายการจริง</button>
                   </div>
                 </div>
               ` : extractedItems ? `
-                <!-- Review Real Extracted Fields before 1-click Import -->
+                <!-- Review Real Extracted Items & Accounts before 1-click Import -->
                 <div class="space-y-4">
                   <div class="p-3.5 rounded-2xl ${extractedIsWarning ? 'badge-amber' : 'badge-sage'} text-xs font-semibold flex items-center justify-between gap-2">
                     <span>${extractedIsWarning ? '⚠' : '✓'} ${esc(extractedBanner)}</span>
@@ -1770,10 +2455,23 @@
                       <img src="${previewImageUrl}" alt="Uploaded statement preview" class="max-h-44 mx-auto rounded-xl object-contain" />
                     </div>
                   ` : ''}
+
+                  <!-- Detailed Breakdown of All Detected Line Items in the Scanned File -->
+                  ${renderScannedItemsReportHtml(scanReport, scanFilterKind, scanShowRaw)}
+
+                  <!-- Editable Accounts to Import -->
                   <div class="space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="text-xs font-bold">บัญชีที่จะนำเข้าสู่พอร์ต (${extractedItems.length} บัญชี)</div>
+                      <button type="button" id="ocr-add-row" class="btn-silk px-2.5 py-1 text-xs">+ เพิ่มบัญชีจากไฟล์นี้</button>
+                    </div>
                     ${extractedItems.map((it, idx) => `
                       <div class="soft-well p-4 space-y-2.5 text-xs">
-                        <div class="grid grid-cols-2 gap-2">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="font-bold" style="color:var(--gold)">บัญชี #${idx + 1}</span>
+                          ${extractedItems.length > 1 ? `<button type="button" data-ex-del="${idx}" class="text-xs cursor-pointer font-semibold" style="color:var(--terracotta)">ลบรายการนี้</button>` : ''}
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           <div>
                             <label style="color:var(--ink-muted)">ชื่อบัญชี / บัตร</label>
                             <input data-ex-i="${idx}" data-ex-k="name" type="text" value="${esc(it.name)}" class="lux-input !py-1 !text-xs font-bold mt-0.5" />
@@ -1782,6 +2480,12 @@
                             <label style="color:var(--ink-muted)">ธนาคาร</label>
                             <select data-ex-i="${idx}" data-ex-k="bankId" class="lux-input !py-1 !text-xs mt-0.5">
                               ${BANKS.map((b) => `<option value="${b.id}" ${b.id === it.bankId ? 'selected' : ''}>${b.short} — ${b.name}</option>`).join('')}
+                            </select>
+                          </div>
+                          <div>
+                            <label style="color:var(--ink-muted)">ประเภทหนี้</label>
+                            <select data-ex-i="${idx}" data-ex-k="type" class="lux-input !py-1 !text-xs mt-0.5">
+                              ${DEBT_TYPES.map((t) => `<option value="${t.id}" ${t.id === it.type ? 'selected' : ''}>${t.label}</option>`).join('')}
                             </select>
                           </div>
                         </div>
@@ -1803,7 +2507,7 @@
                 <!-- Real Drag-and-Drop File Upload (ZERO mock samples) -->
                 <div id="ocr-drop" class="drop-zone p-5 text-center space-y-2.5 cursor-pointer">
                   <div class="text-sm font-bold">อัปโหลดไฟล์ใบแจ้งยอดจริงจากเครื่องของคุณ</div>
-                  <div class="text-xs" style="color:var(--ink-muted)">รองรับ PDF (รวมถึง PDF ติดรหัสผ่าน 🔒 ถอดรหัสในเครื่อง), CSV, TXT, JSON หรือรูปสลิป/ใบแจ้งยอด (JPG/PNG)</div>
+                  <div class="text-xs" style="color:var(--ink-muted)">รองรับ PDF (รวมถึง PDF ติดรหัสผ่าน 🔒 และ PDF สแกนรูป), CSV, TXT, JSON หรือรูปสลิป/ใบแจ้งยอด (JPG/PNG) — แสดงรายละเอียดทุกรายการที่ตรวจพบ</div>
                   <label class="inline-block btn-espresso px-4 py-2 text-xs mt-1 cursor-pointer">
                     เลือกไฟล์จริงจากเครื่อง
                     <input id="ocr-file-input" type="file" accept=".csv,.txt,.json,.pdf,image/*" class="hidden" />
@@ -1811,7 +2515,7 @@
                 </div>
 
                 <div id="ocr-scanning" class="hidden soft-well p-5 text-center space-y-3">
-                  <div class="text-xs font-semibold" style="color:var(--gold)">กำลังอ่านและดึงตัวเลขจริงจากไฟล์ของคุณ (ประมวลผลในเครื่อง 100%)...</div>
+                  <div id="ocr-scan-status" class="text-xs font-semibold" style="color:var(--gold)">กำลังอ่านและแยกรายการจริงจากไฟล์ของคุณ (ประมวลผลในเครื่อง 100%)...</div>
                   <div class="h-2 rounded-full overflow-hidden" style="background:var(--track)"><div class="h-full w-1/2 rounded-full scan-bar" style="background:var(--gold)"></div></div>
                 </div>
 
@@ -1819,11 +2523,11 @@
                 <div id="ocr-paste-box" class="soft-well p-4 space-y-2.5">
                   <div class="flex items-center justify-between gap-2">
                     <div class="text-xs font-bold">หรือวางข้อความจริงจากใบแจ้งยอด / อีเมล / SMS ธนาคาร</div>
-                    <span class="text-xs" style="color:var(--ink-subtle)">ไม่ใช้ข้อมูลสมมุติ</span>
+                    <span class="text-xs" style="color:var(--ink-subtle)">แยกรายการให้อัตโนมัติ</span>
                   </div>
-                  <textarea id="ocr-paste-input" rows="2" placeholder="วางข้อความจริง เช่น ใบแจ้งยอดบัตรเครดิต KBank ยอดค้างชำระ 45,200 บาท ดอกเบี้ย 16% ขั้นต่ำ 3,616 บาท ครบกำหนดวันที่ 20" class="lux-input w-full text-xs">${esc(pasteDraft)}</textarea>
+                  <textarea id="ocr-paste-input" rows="3" placeholder="วางข้อความจริง เช่น&#10;01/12/2026 STARBUCKS THAILAND 185.00&#10;05/12/2026 SHOPEE THAILAND 2,450.00&#10;ยอดค้างชำระรวม 45,200.00 บาท ดอกเบี้ย 16% ขั้นต่ำ 3,616 บาท ครบกำหนดวันที่ 20" class="lux-input w-full text-xs">${esc(pasteDraft)}</textarea>
                   <div class="flex justify-end">
-                    <button id="ocr-paste-parse" type="button" class="btn-silk px-3.5 py-1.5 text-xs">วิเคราะห์จากข้อความจริง →</button>
+                    <button id="ocr-paste-parse" type="button" class="btn-silk px-3.5 py-1.5 text-xs">สแกน &amp; แยกรายการจากข้อความ →</button>
                   </div>
                 </div>
 
@@ -1847,7 +2551,10 @@
                             <div class="font-bold truncate">${esc(a.name)} <span style="color:var(--ink-muted)" class="font-normal">(${esc(getBank(a.bankId).short)})</span></div>
                             <div class="mt-0.5" style="color:var(--ink-muted)">ยอดจริง ${fmtBaht(a.balance)} · ดอก ${fmtPct(a.apr)} (${fmtBaht(getAccountMonthlyInterest(a))}/ด.) · ขั้นต่ำ ${fmtBaht(a.minPayment)} · ครบกำหนดวันที่ ${a.dueDay}</div>
                           </div>
-                          <button type="button" data-live-pay="${a.id}" class="btn-silk px-2.5 py-1 text-xs shrink-0">จ่ายรอบนี้</button>
+                          <div class="flex items-center gap-1.5 shrink-0">
+                            ${a.scannedReport && (a.scannedReport.items || []).length ? `<button type="button" data-live-scan="${a.id}" class="btn-silk px-2.5 py-1 text-xs">ดู ${a.scannedReport.items.length} รายการ</button>` : ''}
+                            <button type="button" data-live-pay="${a.id}" class="btn-silk px-2.5 py-1 text-xs">จ่ายรอบนี้</button>
+                          </div>
                         </div>
                       `).join('')}
                     </div>
@@ -1907,8 +2614,29 @@
         `);
 
         document.getElementById('m-x').onclick = () => { clearPreviewUrl(); closeModal(); };
-        document.getElementById('zf-tab-ocr').onclick = () => { tab = 'ocr'; extractedItems = null; lockedPdf = null; extractedBanner = ''; clearPreviewUrl(); renderInner(); };
+        document.getElementById('zf-tab-ocr').onclick = () => { tab = 'ocr'; extractedItems = null; scanReport = null; scanFilterKind = 'all'; scanShowRaw = false; lockedPdf = null; extractedBanner = ''; clearPreviewUrl(); renderInner(); };
         document.getElementById('zf-tab-yd').onclick = () => { tab = 'yourdata'; consentStep = 'pick'; lockedPdf = null; clearPreviewUrl(); renderInner(); };
+
+        const updateScanStatus = (msg) => {
+          const el = document.getElementById('ocr-scan-status');
+          if (el && msg) el.textContent = msg;
+        };
+
+        const finishParsed = (text, filename, okMsg, warnMsg, meta = {}) => {
+          scanFilterKind = 'all';
+          scanShowRaw = false;
+          scanReport = parseStatementLineItems(text, filename, { fileName: filename, ...meta });
+          extractedItems = parseUploadedStatementText(text, filename, scanReport);
+          const itemCount = (scanReport.items || []).length;
+          const hasUnparsed = extractedItems.some((it) => it.unparsed) && itemCount === 0;
+          extractedIsWarning = hasUnparsed;
+          extractedBanner = hasUnparsed
+            ? warnMsg
+            : okMsg
+                .replace('{n}', String(extractedItems.length))
+                .replace('{items}', String(itemCount));
+          renderInner();
+        };
 
         // Locked PDF unlock bindings (strictly real password + real extraction)
         if (lockedPdf) {
@@ -1916,6 +2644,8 @@
           const runUnlock = async () => {
             let pw = (pwInput ? pwInput.value : '').trim();
             if (!pw) { lockedPdf.error = 'กรุณากรอกรหัสผ่านก่อนปลดล็อกเอกสาร'; renderInner(); return; }
+            const unlockBtnEl = document.getElementById('pdf-pw-unlock');
+            if (unlockBtnEl) { unlockBtnEl.disabled = true; unlockBtnEl.textContent = 'กำลังถอดรหัสและสแกนรายการ...'; }
             const res = await extractPdfTextClientSide(lockedPdf.bytes, pw, lockedPdf.fileName);
             pw = '';
             if (!res.ok && res.needPassword) {
@@ -1925,13 +2655,14 @@
             }
             const fname = lockedPdf.fileName;
             lockedPdf = null;
-            extractedItems = parseUploadedStatementText(res.text, fname);
-            const hasUnparsed = extractedItems.some((it) => it.unparsed);
-            extractedIsWarning = hasUnparsed;
-            extractedBanner = hasUnparsed
-              ? 'ปลดล็อก PDF แล้ว (ลบรหัสผ่านออกแล้ว) แต่ไม่พบข้อความตัวเลขในไฟล์ (อาจเป็น PDF สแกนรูป) — กรุณากรอกยอดจริงด้านล่าง'
-              : `ถอดรหัสและอ่านข้อมูลจริงจาก PDF สำเร็จ (${extractedItems.length} รายการ) · ลบรหัสผ่านแล้ว`;
-            renderInner();
+            if (res.previewDataUrl) previewImageUrl = res.previewDataUrl;
+            finishParsed(
+              res.text || '',
+              fname,
+              'ถอดรหัส PDF สำเร็จ (ลบรหัสผ่านแล้ว) · พบ {n} บัญชี และ {items} รายการในเอกสาร',
+              'ปลดล็อก PDF แล้ว (ลบรหัสผ่านออกแล้ว) แต่ไม่พบข้อความตัวเลขในไฟล์ — ดูข้อความดิบหรือกรอกยอดจริงด้านล่าง',
+              { method: res.method || 'pdf-text', pageCount: res.pageCount || 1, fileType: 'pdf' }
+            );
           };
           const unlockBtn = document.getElementById('pdf-pw-unlock');
           if (unlockBtn) unlockBtn.onclick = runUnlock;
@@ -1960,13 +2691,6 @@
           if (liveEl) liveEl.classList.add('hidden');
           if (scanEl) scanEl.classList.remove('hidden');
         };
-        const finishParsed = (text, filename, okMsg, warnMsg) => {
-          extractedItems = parseUploadedStatementText(text, filename);
-          const hasUnparsed = extractedItems.some((it) => it.unparsed);
-          extractedIsWarning = hasUnparsed;
-          extractedBanner = hasUnparsed ? warnMsg : okMsg.replace('{n}', String(extractedItems.length));
-          renderInner();
-        };
         const handleFile = (file) => {
           if (!file) return;
           clearPreviewUrl();
@@ -1975,41 +2699,46 @@
             const reader = new FileReader();
             reader.onload = async () => {
               const bytes = new Uint8Array(reader.result || new ArrayBuffer(0));
-              const res = await extractPdfTextClientSide(bytes, '', file.name);
+              const res = await extractPdfTextClientSide(bytes, '', file.name, updateScanStatus);
               if (!res.ok && res.needPassword) {
                 lockedPdf = { fileName: file.name, bankId: detectBankHintId(file.name), bytes, error: '', showPw: false };
                 renderInner();
                 return;
               }
+              if (res.previewDataUrl) previewImageUrl = res.previewDataUrl;
               finishParsed(
                 res.text || '',
                 file.name,
-                'อ่านข้อมูลจริงจาก PDF สำเร็จ ({n} รายการ) · ตรวจสอบก่อนนำเข้า',
-                'ไฟล์ PDF นี้อาจเป็นภาพสแกนจึงไม่พบข้อความตัวเลข — กรุณากรอกยอดจริงจากเอกสารด้านล่าง'
+                'สแกน PDF สำเร็จ · พบ {n} บัญชี และ {items} รายการในเอกสาร',
+                'ไฟล์ PDF นี้อาจเป็นภาพสแกนที่ไม่พบตัวเลขชัดเจน — กรุณาดูข้อความดิบหรือกรอกยอดจริงด้านล่าง',
+                { method: res.method || 'pdf-text', pageCount: res.pageCount || 1, fileType: 'pdf' }
               );
             };
-            reader.onerror = () => finishParsed('', file.name, '', 'ไม่สามารถอ่านไฟล์ PDF ได้ — กรุณากรอกยอดจริงด้านล่าง');
+            reader.onerror = () => finishParsed('', file.name, '', 'ไม่สามารถอ่านไฟล์ PDF ได้ — กรุณากรอกยอดจริงด้านล่าง', { fileType: 'pdf' });
             reader.readAsArrayBuffer(file);
           } else if (file.type.startsWith('image/')) {
             try { previewImageUrl = URL.createObjectURL(file); } catch {}
             (async () => {
-              const ocrRes = await extractImageTextClientSide(file);
+              const ocrRes = await extractImageTextClientSide(file, updateScanStatus);
               finishParsed(
                 ocrRes.text || '',
                 file.name,
-                'อ่านข้อความจริงจากรูปภาพสำเร็จ ({n} รายการ) · ตรวจสอบเทียบกับรูปด้านบน',
-                'แสดงรูปเอกสารจริงของคุณด้านบนแล้ว — กรุณากรอก/ยืนยันยอดจริงให้ตรงกับใบแจ้งยอด (ไม่มีการสุ่มตัวเลข)'
+                'สแกนรูปภาพด้วย AI OCR สำเร็จ · พบ {n} บัญชี และ {items} รายการในเอกสาร',
+                'แสดงรูปเอกสารจริงของคุณด้านบนแล้ว — ไม่พบตัวเลขชัดเจน กรุณาตรวจสอบข้อความดิบหรือกรอกยอดจริงด้านล่าง',
+                { method: 'image-ocr', fileType: 'image' }
               );
             })();
           } else {
             const reader = new FileReader();
+            const ext = (file.name.split('.').pop() || 'text').toLowerCase();
             reader.onload = () => finishParsed(
               reader.result || '',
               file.name,
-              'อ่านข้อมูลจริงจากไฟล์สำเร็จ ({n} รายการ) · ตรวจสอบก่อนนำเข้า',
-              'ไม่พบตัวเลขยอดหนี้ในไฟล์นี้ — กรุณาตรวจสอบหรือกรอกยอดจริงด้านล่าง'
+              'สแกนไฟล์สำเร็จ · พบ {n} บัญชี และ {items} รายการในเอกสาร',
+              'ไม่พบตัวเลขยอดหนี้ชัดเจนในไฟล์นี้ — กรุณาตรวจสอบหรือกรอกยอดจริงด้านล่าง',
+              { fileType: ext }
             );
-            reader.onerror = () => finishParsed('', file.name, '', 'ไม่สามารถอ่านไฟล์นี้ได้ — กรุณากรอกยอดจริงด้านล่าง');
+            reader.onerror = () => finishParsed('', file.name, '', 'ไม่สามารถอ่านไฟล์นี้ได้ — กรุณากรอกยอดจริงด้านล่าง', { fileType: ext });
             reader.readAsText(file);
           }
         };
@@ -2032,8 +2761,9 @@
             finishParsed(
               raw,
               'ใบแจ้งยอดจากข้อความจริง',
-              'ดึงข้อมูลจริงจากข้อความสำเร็จ ({n} รายการ) · ตรวจสอบก่อนนำเข้า',
-              'ไม่พบตัวเลขยอดเงินในข้อความนี้ — กรุณากรอกยอดจริงด้านล่าง'
+              'สแกนข้อความสำเร็จ · พบ {n} บัญชี และ {items} รายการ',
+              'ไม่พบตัวเลขยอดเงินชัดเจนในข้อความนี้ — กรุณากรอกยอดจริงด้านล่าง',
+              { fileType: 'text' }
             );
           };
         }
@@ -2052,23 +2782,62 @@
         document.querySelectorAll('[data-live-pay]').forEach((b) => {
           b.onclick = () => { clearPreviewUrl(); closeModal(); openPaymentModal(b.dataset.livePay); };
         });
+        document.querySelectorAll('[data-live-scan]').forEach((b) => {
+          b.onclick = () => { clearPreviewUrl(); closeModal(); openScannedItemsModal(b.dataset.liveScan); };
+        });
 
-        // Review extracted items bindings
+        // Scanned report filter & raw-text toggle bindings
+        const rawToggleBtn = document.getElementById('ocr-toggle-raw');
+        if (rawToggleBtn) rawToggleBtn.onclick = () => { scanShowRaw = !scanShowRaw; renderInner(); };
+        document.querySelectorAll('[data-scan-filter]').forEach((b) => {
+          b.onclick = () => { scanFilterKind = b.dataset.scanFilter; renderInner(); };
+        });
+
+        // Review extracted accounts bindings
         document.querySelectorAll('[data-ex-i]').forEach((inp) => {
           const onChange = (e) => {
             const i = Number(inp.dataset.exI), k = inp.dataset.exK;
-            if (k === 'name' || k === 'bankId') extractedItems[i][k] = e.target.value;
+            if (k === 'name' || k === 'bankId' || k === 'type') extractedItems[i][k] = e.target.value;
             else extractedItems[i][k] = Math.max(0, Number(e.target.value) || 0);
           };
           inp.oninput = onChange;
           inp.onchange = onChange;
         });
+        document.querySelectorAll('[data-ex-del]').forEach((b) => {
+          b.onclick = () => {
+            const idx = Number(b.dataset.exDel);
+            if (extractedItems && extractedItems.length > 1) {
+              extractedItems.splice(idx, 1);
+              renderInner();
+            }
+          };
+        });
+        const addRowBtn = document.getElementById('ocr-add-row');
+        if (addRowBtn) addRowBtn.onclick = () => {
+          const first = (extractedItems && extractedItems[0]) || {};
+          extractedItems.push({
+            name: `บัญชีเพิ่มเติม #${extractedItems.length + 1}`,
+            bankId: first.bankId || 'OTHER',
+            type: 'credit_card',
+            balance: 0, apr: 16, minPayment: 0, dueDay: 15, creditLimit: 0, source: 'ocr', unparsed: true,
+          });
+          renderInner();
+        };
         const ocrBack = document.getElementById('ocr-back');
-        if (ocrBack) ocrBack.onclick = () => { extractedItems = null; extractedBanner = ''; extractedIsWarning = false; clearPreviewUrl(); renderInner(); };
+        if (ocrBack) ocrBack.onclick = () => { extractedItems = null; scanReport = null; scanFilterKind = 'all'; scanShowRaw = false; extractedBanner = ''; extractedIsWarning = false; clearPreviewUrl(); renderInner(); };
         const ocrConfirm = document.getElementById('ocr-confirm');
         if (ocrConfirm) ocrConfirm.onclick = () => {
           const valid = extractedItems.filter((it) => Number(it.balance) > 0);
           if (!valid.length) { showToast('กรุณากรอกยอดค้างจริงมากกว่า ฿0 ก่อนนำเข้า', 'warning'); return; }
+          const compactReport = scanReport ? {
+            fileName: scanReport.fileName || '',
+            fileType: scanReport.fileType || 'text',
+            method: scanReport.method || '',
+            pageCount: scanReport.pageCount || 1,
+            items: (scanReport.items || []).slice(0, 100),
+            summary: scanReport.summary || summarizeScanItems(scanReport.items || []),
+            rawLines: (scanReport.rawLines || []).slice(0, 80),
+          } : null;
           for (const it of valid) {
             const acc = {
               id: 'ocr_' + Date.now() + '_' + Math.floor(Math.random() * 999),
@@ -2081,11 +2850,12 @@
               dueDay: clamp(Number(it.dueDay) || 15, 1, 31),
               creditLimit: Number(it.creditLimit) || Math.round(Number(it.balance) * 1.25),
               source: 'ocr',
+              ...(compactReport ? { scannedReport: compactReport } : {}),
             };
             state.accounts.push(acc);
             state.consolidation.selectedIds.push(acc.id);
           }
-          clearPreviewUrl(); saveState(); closeModal(); showToast(`นำเข้า ${valid.length} บัญชีจริงเข้าพอร์ตเรียบร้อย!`); render();
+          clearPreviewUrl(); saveState(); closeModal(); showToast(`นำเข้า ${valid.length} บัญชีจริง${compactReport && compactReport.items.length ? ` (พร้อม ${compactReport.items.length} รายการจากไฟล์)` : ''} เข้าพอร์ตเรียบร้อย!`); render();
         };
 
         // Your Data bindings (links ONLY to user's real accounts — zero fabricated accounts)
@@ -2705,6 +3475,7 @@
       const ovs = document.getElementById('ov-search'); if (ovs) ovs.oninput = (e) => { state.ui.search = e.target.value; saveState(); render(); const n = document.getElementById('ov-search'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
       const ovsort = document.getElementById('ov-sort'); if (ovsort) ovsort.onchange = (e) => { state.ui.sortBy = e.target.value; saveState(); render(); };
       document.querySelectorAll('[data-pay-acc]').forEach((b) => { b.onclick = () => openPaymentModal(b.dataset.payAcc, b.dataset.payPrefill || null); });
+      document.querySelectorAll('[data-scan-items-acc]').forEach((b) => { b.onclick = () => openScannedItemsModal(b.dataset.scanItemsAcc); });
       document.querySelectorAll('[data-edit-acc]').forEach((b) => { b.onclick = () => openAccountModal(b.dataset.editAcc); });
       document.querySelectorAll('[data-del-acc]').forEach((b) => { b.onclick = () => { const a = state.accounts.find((x) => x.id === b.dataset.delAcc); if (!a) return; state.accounts = state.accounts.filter((x) => x.id !== a.id); state.consolidation.selectedIds = (state.consolidation.selectedIds || []).filter((id) => id !== a.id); saveState(); showToast(`ลบ "${a.name}" แล้ว`, 'warning'); render(); }; });
       const snap = document.getElementById('btn-snap'); if (snap) snap.onclick = () => { const label = formatMonthInputThai(state.calendar.month).replace('25', ''); const ex = state.history.find((h) => h.label === label); if (ex) ex.balance = metrics.totalDebt; else state.history.push({ id: 'h_' + Date.now(), label, balance: metrics.totalDebt }); saveState(); showToast(`บันทึกยอด ${label} แล้ว`); render(); };

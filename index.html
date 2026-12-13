@@ -170,7 +170,17 @@
       pointer-events: none;
       background: radial-gradient(360px 180px at 88% 8%, rgba(223, 198, 155, 0.22), transparent 65%);
     }
-    .card-reserve:hover { transform: translateY(-3px); }
+    .card-reserve::after {
+      content: "";
+      position: absolute;
+      inset: -40% -20%;
+      pointer-events: none;
+      background: linear-gradient(115deg, transparent 38%, rgba(234, 213, 175, 0.13) 48%, rgba(255, 253, 249, 0.22) 50%, rgba(234, 213, 175, 0.10) 52%, transparent 62%);
+      transform: translateX(-65%);
+      transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .card-reserve:hover::after { transform: translateX(65%); }
+    .card-reserve:hover { transform: translateY(-4px); box-shadow: 0 26px 48px -20px rgba(15, 10, 5, 0.72); }
 
     .card-champagne {
       position: relative;
@@ -180,9 +190,49 @@
       color: var(--ink);
       border: 1px solid var(--champagne-border);
       box-shadow: 0 14px 32px -20px rgba(32, 22, 12, 0.22);
-      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.22s ease;
     }
-    .card-champagne:hover { transform: translateY(-3px); border-color: var(--gold); }
+    .card-champagne:hover { transform: translateY(-4px); border-color: var(--gold); box-shadow: 0 22px 40px -20px rgba(154, 117, 65, 0.28); }
+
+    .panel-lift {
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .panel-lift:hover { transform: translateY(-2px); border-color: var(--gold); }
+
+    @keyframes livePulse {
+      0%, 100% { transform: scale(1); opacity: 0.95; box-shadow: 0 0 0 0 rgba(168, 60, 50, 0.45); }
+      50% { transform: scale(1.15); opacity: 1; box-shadow: 0 0 0 6px rgba(168, 60, 50, 0); }
+    }
+    .live-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--terracotta);
+      animation: livePulse 2.1s ease-in-out infinite;
+    }
+    .milestone-chip {
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+    .milestone-chip:hover { transform: translateY(-2px); }
+    .bank-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .mobile-dock {
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--glass-line);
+      box-shadow: 0 14px 36px -10px rgba(16, 12, 8, 0.38);
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--gold); }
 
     .pill-rail {
       background: var(--rail-bg);
@@ -401,9 +451,16 @@
   </header>
 
   <!-- Main Content -->
-  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-7 pb-16">
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-7 pb-24 lg:pb-16">
     <div id="view-root" class="space-y-6"></div>
   </main>
+
+  <!-- Floating Mobile Quick-Action Dock -->
+  <div class="no-print lg:hidden fixed bottom-3.5 left-1/2 -translate-x-1/2 z-30 mobile-dock rounded-full px-2 py-1.5 flex items-center gap-1.5">
+    <button id="mob-quick-scan" class="btn-gold-fill px-3.5 py-1.5 text-xs flex items-center gap-1.5 whitespace-nowrap">📷 สแกนบิล</button>
+    <button id="mob-quick-ai" class="btn-espresso px-3.5 py-1.5 text-xs whitespace-nowrap">✨ โค้ช AI</button>
+    <button id="mob-quick-add" class="btn-silk px-3 py-1.5 text-xs whitespace-nowrap">+ เพิ่มหนี้</button>
+  </div>
 
   <!-- Modals & Toasts -->
   <div id="modal-root" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop"></div>
@@ -442,6 +499,85 @@
       { id: 'UMAY', name: 'ยูเมะพลัส (Umay+)', short: 'Umay+', phone: '02-695-0000', openData: false },
       { id: 'OTHER', name: 'สถาบันการเงินอื่นๆ', short: 'อื่นๆ', phone: 'คลินิกแก้หนี้ SAM 1443', openData: false },
     ];
+
+    const BANK_ACCENT_COLORS = {
+      UOB: '#00377B', ttb: '#0050F0', KBANK: '#138F2D', SCB: '#4E2A84',
+      BAY: '#C89211', KTC: '#C62828', BBL: '#1E4598', KTB: '#00A5E3',
+      GSB: '#D81B60', LHB: '#00897B', CIMB: '#8E191C', AEON: '#7B1FA2',
+      UMAY: '#E65100', OTHER: '#9A7541',
+    };
+    function getBankColor(bankId) { return BANK_ACCENT_COLORS[bankId] || '#9A7541'; }
+
+    function launchConfetti(intensity = 'normal') {
+      if (typeof document === 'undefined' || !document.body) return;
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9999;';
+        document.body.appendChild(canvas);
+        const ctx = canvas.getContext('2d');
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(window.innerWidth * dpr);
+        canvas.height = Math.round(window.innerHeight * dpr);
+        ctx.scale(dpr, dpr);
+        const colors = ['#DFC69B', '#9A7541', '#2D6A4F', '#52B788', '#FAF6EE', '#E5A952'];
+        const count = intensity === 'grand' ? 110 : 52;
+        const particles = Array.from({ length: count }, () => ({
+          x: window.innerWidth * (0.25 + Math.random() * 0.5),
+          y: window.innerHeight * (intensity === 'grand' ? 0.35 : 0.55),
+          vx: (Math.random() - 0.5) * (intensity === 'grand' ? 15 : 10),
+          vy: -(6 + Math.random() * (intensity === 'grand' ? 12 : 8)),
+          size: 4 + Math.random() * 5,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 0.25,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          life: 1,
+        }));
+        let frame = 0;
+        const tick = () => {
+          frame++;
+          ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+          let alive = 0;
+          for (const p of particles) {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vy += 0.34;
+            p.vx *= 0.985;
+            p.rot += p.vrot;
+            p.life -= 0.014;
+            if (p.life > 0 && p.y < window.innerHeight + 30) {
+              alive++;
+              ctx.save();
+              ctx.globalAlpha = Math.max(0, p.life);
+              ctx.translate(p.x, p.y);
+              ctx.rotate(p.rot);
+              ctx.fillStyle = p.color;
+              ctx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.66);
+              ctx.restore();
+            }
+          }
+          if (alive > 0 && frame < 110) requestAnimationFrame(tick);
+          else canvas.remove();
+        };
+        requestAnimationFrame(tick);
+      } catch {}
+    }
+
+    function computeDebtMilestones(metrics) {
+      const closedCount = state.accounts.filter((a) => Number(a.balance) <= 0).length;
+      const ledgerCount = (state.calendar && state.calendar.ledger ? state.calendar.ledger.length : 0);
+      const pct = clamp(Number(metrics.reducedPct) || 0, 0, 100);
+      const list = [
+        { id: 'm_start', icon: '✦', title: 'เริ่มควบคุมพอร์ต', desc: 'มีแผนปลดหนี้ชัดเจน', done: state.accounts.length > 0 },
+        { id: 'm_pay', icon: '⚡', title: 'จ่ายตัดต้นครั้งแรก', desc: 'บันทึกการชำระจริง', done: ledgerCount > 0 || metrics.reducedAmount > 0 },
+        { id: 'm_10', icon: '🌱', title: 'ลดหนี้ครบ 10%', desc: 'โมเมนตัมเริ่มทำงาน', done: pct >= 10 },
+        { id: 'm_close1', icon: '🔓', title: 'ปิดบัญชีใบแรก', desc: 'ลดภาระ DSR ทันที', done: closedCount >= 1 },
+        { id: 'm_50', icon: '🔥', title: 'ครึ่งทาง 50%', desc: 'ดอกเบี้ยลดลงกว่าครึ่ง', done: pct >= 50 },
+        { id: 'm_free', icon: '🏆', title: 'ปลอดหนี้ 100%', desc: 'อิสรภาพทางการเงิน', done: metrics.totalDebt <= 0 && state.accounts.length > 0 },
+      ];
+      const unlocked = list.filter((m) => m.done).length;
+      const next = list.find((m) => !m.done) || null;
+      return { list, unlocked, total: list.length, next };
+    }
 
     const THAI_PDF_PASSWORD_HINTS = {
       KTC: 'วัน/เดือน/ปีเกิด ค.ศ. 8 หลัก (DDMMYYYY) เช่น 15081995',
@@ -1079,9 +1215,55 @@
       list.sort((a, b) => state.ui.sortBy === 'balance_asc' ? a.balance - b.balance : state.ui.sortBy === 'balance_desc' ? b.balance - a.balance : state.ui.sortBy === 'due_asc' ? a.dueDay - b.dueDay : (b.apr - a.apr || a.balance - b.balance));
       const ringR = 26, ringC = 2 * Math.PI * ringR, ringOff = ringC * (1 - clamp(metrics.reducedPct, 0, 100) / 100);
       const connBanks = state.openData.connectedBanks || [];
+      const todayInfo = getTodayYmDay();
+      const calYm = state.calendar.month || todayInfo.ym;
+      const calPaidMap = (state.calendar.paidByMonth && state.calendar.paidByMonth[calYm]) || {};
+      const dueAlerts = metrics.activeAccs
+        .filter((a) => !calPaidMap[a.id])
+        .map((a) => {
+          const diff = Number(a.dueDay) - todayInfo.day;
+          return { acc: a, diff, isOverdue: diff < 0 && calYm === todayInfo.ym, isSoon: diff >= 0 && diff <= 7 && calYm === todayInfo.ym };
+        })
+        .filter((x) => x.isOverdue || x.isSoon)
+        .sort((a, b) => a.diff - b.diff);
+      const presentTypes = [...new Set(state.accounts.map((a) => a.type))];
+      const milestones = computeDebtMilestones(metrics);
+      const hourlyInterest = (Number(metrics.dailyInterest) || 0) / 24;
+      const lumpAmt = Math.max(500, Number(state.ui.quickLumpAmount) || 10000);
+      const baseSimForLump = metrics.activeSim;
+      const lumpRankings = [...metrics.activeAccs]
+        .map((a) => {
+          const applied = Math.min(a.balance, lumpAmt);
+          const annualSave = applied * (a.apr / 100);
+          const monthlySave = annualSave / 12;
+          const willClose = applied >= a.balance && a.balance > 0;
+          const copy = state.accounts.map((x) => x.id === a.id ? { ...x, balance: Math.max(0, x.balance - applied) } : { ...x });
+          const simAfter = simulatePayoff(copy, state.payoffPlan.strategy, Math.max(metrics.totalMin, metrics.debtBudget), state.payoffPlan.bonusAmount, state.payoffPlan.bonusMonth);
+          const monthsSaved = Math.max(0, baseSimForLump.months - simAfter.months);
+          const totalIntSaved = Math.max(annualSave * 0.5, Math.max(0, baseSimForLump.totalInterest - simAfter.totalInterest));
+          return { acc: a, applied, annualSave, monthlySave, willClose, monthsSaved, totalIntSaved };
+        })
+        .sort((a, b) => b.totalIntSaved - a.totalIntSaved || b.annualSave - a.annualSave);
+      const maxLumpSave = lumpRankings.length ? Math.max(1, lumpRankings[0].totalIntSaved) : 1;
 
       return `
         <div class="rise-in space-y-6">
+          ${dueAlerts.length ? `
+            <section class="panel p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" style="border-color:${dueAlerts.some((x) => x.isOverdue) ? 'var(--terracotta)' : 'var(--gold)'}">
+              <div class="flex items-start sm:items-center gap-3 min-w-0">
+                <span class="px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${dueAlerts.some((x) => x.isOverdue) ? 'badge-terra' : 'badge-amber'}">
+                  ${dueAlerts.some((x) => x.isOverdue) ? '⚠ เลยกำหนดชำระ' : '🔔 ใกล้ครบกำหนด'} (${dueAlerts.length})
+                </span>
+                <div class="text-xs leading-relaxed truncate">
+                  ${dueAlerts.slice(0, 3).map((x) => `<strong style="color:var(--ink)">${esc(x.acc.name)}</strong> ${x.isOverdue ? `(เลยมา ${Math.abs(x.diff)} วัน)` : x.diff === 0 ? '(ครบวันนี้!)' : `(อีก ${x.diff} วัน)`} · ขั้นต่ำ <strong class="amt">${fmtBaht(x.acc.minPayment)}</strong>`).join(' &nbsp;|&nbsp; ')}
+                </div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button data-pay-acc="${dueAlerts[0].acc.id}" data-pay-prefill="${Math.round(dueAlerts[0].acc.minPayment)}" class="btn-espresso px-3.5 py-1.5 text-xs">จ่าย ${esc(dueAlerts[0].acc.name)} →</button>
+              </div>
+            </section>
+          ` : ''}
+
           <!-- PERSONAL HERO -->
           <section class="hero-panel p-6 sm:p-8 space-y-6">
             <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
@@ -1100,7 +1282,10 @@
                 <div class="flex flex-wrap items-center gap-3 text-xs" style="color:var(--ink-muted)">
                   <span>ลดหนี้ไปแล้ว <strong class="amt" style="color:var(--sage)">${fmtBaht(metrics.reducedAmount)}</strong> (${fmtPct(metrics.reducedPct, 1)})</span>
                   <span>•</span>
-                  <span>ดอกเบี้ยเฉลี่ย <strong class="amt" style="color:var(--terracotta)">${fmtBaht(metrics.dailyInterest)}/วัน</strong></span>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full badge-terra font-semibold">
+                    <span class="live-dot"></span>
+                    <span>ดอกเบี้ยเดินจริง <span class="amt">+฿${hourlyInterest.toFixed(2)}/ชม.</span> (${fmtBaht(metrics.dailyInterest)}/วัน)</span>
+                  </span>
                 </div>
               </div>
 
@@ -1123,25 +1308,36 @@
               <div><div class="text-xs" style="color:var(--ink-muted)">ดอกเบี้ยเฉลี่ย / DSR</div><div class="text-xl font-bold mt-1">${fmtPct(metrics.weightedApr)}</div><div class="text-xs mt-0.5" style="color:var(--ink-muted)">แบงก์นับ <span class="amt">${fmtBaht(metrics.totalBankDsr)}/ด.</span> (${fmtPct(metrics.dsrPct, 0)})</div></div>
               <div><div class="text-xs" style="color:var(--ink-muted)">ประหยัดดอกตามแผน</div><div class="text-xl font-bold mt-1 amt" style="color:var(--sage)">${fmtBaht(savedInt)}</div><div class="text-xs mt-0.5" style="color:var(--ink-muted)">จบเร็วขึ้น <strong style="color:var(--ink)">${monthsFaster} เดือน</strong></div></div>
             </div>
+
+            <!-- Debt Freedom Progress Ribbon -->
+            <div class="pt-3 hairline-t space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span style="color:var(--ink-muted)">ความคืบหน้าสู่เป้าหมายปลอดหนี้</span>
+                <span class="font-semibold" style="color:var(--gold)">${milestones.unlocked}/${milestones.total} เหรียญ · ${milestones.next ? `ด่านถัดไป: ${milestones.next.title}` : 'ปลอดหนี้สมบูรณ์! 🏆'}</span>
+              </div>
+              <div class="w-full h-2 rounded-full overflow-hidden" style="background:var(--track)">
+                <div style="width:${Math.max(4, Math.min(100, metrics.reducedPct)).toFixed(1)}%; height:100%; border-radius:999px; background:linear-gradient(90deg, var(--gold), var(--sage)); transition: width 0.5s ease;"></div>
+              </div>
+            </div>
           </section>
 
           <!-- ZERO-FRICTION ONBOARDING QUICK BAR (Personal & Clean) -->
           <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <button id="btn-card-ocr" class="panel p-5 flex items-center justify-between gap-4 text-left cursor-pointer hover:opacity-95 transition-all">
+            <button id="btn-card-ocr" class="panel panel-lift p-5 flex items-center justify-between gap-4 text-left cursor-pointer">
               <div class="space-y-1">
-                <div class="flex items-center gap-2"><span class="text-xs font-bold px-2 py-0.5 rounded-full badge-gold">AI OCR · 5 วินาที</span><span class="text-xs" style="color:var(--ink-muted)">ไม่ต้องพิมพ์เอง</span></div>
+                <div class="flex items-center gap-2"><span class="text-xs font-bold px-2 py-0.5 rounded-full badge-gold">AI OCR · 5 วินาที</span><span class="text-xs" style="color:var(--ink-muted)">เลือกได้หลายไฟล์</span></div>
                 <div class="text-sm font-bold">สแกนสลิป / อัปโหลดใบแจ้งหนี้ (PDF, รูป, CSV)</div>
-                <div class="text-xs" style="color:var(--ink-muted)">ดึงยอดค้าง ดอกเบี้ย ขั้นต่ำ และวันครบกำหนดเข้ากระเป๋าอัตโนมัติ</div>
+                <div class="text-xs" style="color:var(--ink-muted)">ระบุทุกรายการในบิล แยกหมวดหมู่ เตือนดอกเบี้ยแฝง และดึงเข้ากระเป๋าอัตโนมัติ</div>
               </div>
-              <span class="btn-silk px-3 py-1.5 text-xs shrink-0">อัปโหลด →</span>
+              <span class="btn-gold-fill px-3.5 py-1.5 text-xs shrink-0">อัปโหลด →</span>
             </button>
-            <button id="btn-card-yourdata" class="panel p-5 flex items-center justify-between gap-4 text-left cursor-pointer hover:opacity-95 transition-all">
+            <button id="btn-card-yourdata" class="panel panel-lift p-5 flex items-center justify-between gap-4 text-left cursor-pointer">
               <div class="space-y-1">
                 <div class="flex items-center gap-2"><span class="text-xs font-bold px-2 py-0.5 rounded-full badge-sage">BoT Open Data</span><span class="text-xs" style="color:var(--ink-muted)">มาตรฐาน ธปท.</span></div>
                 <div class="text-sm font-bold">เชื่อมต่อบัญชีผ่าน "Your Data" (Open Banking)</div>
                 <div class="text-xs" style="color:var(--ink-muted)">ซิงก์ยอดหนี้ถูกกฎหมาย อ่านอย่างเดียว เพิกถอนสิทธิ์ได้ทุกเมื่อ (${connBanks.length} แบงก์เชื่อมต่อแล้ว)</div>
               </div>
-              <span class="btn-silk px-3 py-1.5 text-xs shrink-0">เชื่อมต่อ →</span>
+              <span class="btn-silk px-3.5 py-1.5 text-xs shrink-0">เชื่อมต่อ →</span>
             </button>
           </section>
 
@@ -1164,18 +1360,35 @@
               </div>
             </div>
 
+            ${presentTypes.length > 1 ? `
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button data-filter-type="all" class="px-3 py-1 rounded-full text-xs cursor-pointer border ${state.ui.filterType === 'all' ? 'badge-gold border-[var(--gold)] font-bold' : 'soft-well'}">ทั้งหมด (${state.accounts.length})</button>
+                ${presentTypes.map((tid) => {
+                  const cnt = state.accounts.filter((a) => a.type === tid).length;
+                  return `<button data-filter-type="${tid}" class="px-3 py-1 rounded-full text-xs cursor-pointer border ${state.ui.filterType === tid ? 'badge-gold border-[var(--gold)] font-bold' : 'soft-well'}">${esc(getDebtType(tid).label)} (${cnt})</button>`;
+                }).join('')}
+              </div>
+            ` : ''}
+
             ${list.length === 0 ? `<div class="panel p-10 text-center text-sm" style="color:var(--ink-muted)">ยังไม่มีบัญชีหนี้ กด "นำเข้าอัตโนมัติ" ด้านบนเพื่อสแกนบิลหรือเชื่อม Your Data</div>` : state.ui.accountView === 'cards' ? `
               <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 ${list.map((acc) => {
-                  const bank = getBank(acc.bankId), dt = getDebtType(acc.type), mInt = getAccountMonthlyInterest(acc), isTop = top && top.id === acc.id;
+                  const bank = getBank(acc.bankId), bankColor = getBankColor(acc.bankId), dt = getDebtType(acc.type), mInt = getAccountMonthlyInterest(acc), isTop = top && top.id === acc.id;
                   const utilPct = acc.creditLimit > 0 ? clamp(Math.round((acc.balance / acc.creditLimit) * 100), 0, 100) : null;
                   const srcTag = acc.source === 'your_data' ? '✓ Your Data' : acc.source === 'ocr' ? 'AI OCR' : 'กรอกเอง';
+                  const chipSvg = `<svg width="26" height="20" viewBox="0 0 28 22" fill="none" class="shrink-0 opacity-85"><rect x="0.75" y="0.75" width="26.5" height="20.5" rx="4.5" stroke="#DFC69B" stroke-width="1.3" fill="rgba(223,198,155,0.16)"/><path d="M9 1v20M19 1v20M1 8h8M19 8h8M1 14h8M19 14h8" stroke="#DFC69B" stroke-width="1"/></svg>`;
                   if (isTop) {
                     return `
                       <article class="card-reserve p-5 flex flex-col justify-between gap-4">
                         <div class="space-y-4">
                           <div class="flex items-start justify-between gap-2">
-                            <div><div class="text-xs uppercase tracking-[0.12em]" style="color:#DFC69B">${esc(bank.short)} · ${esc(dt.label)}</div><div class="text-base font-bold mt-0.5">${esc(acc.name)}</div></div>
+                            <div class="flex items-start gap-2.5 min-w-0">
+                              ${chipSvg}
+                              <div class="min-w-0">
+                                <div class="text-xs uppercase tracking-[0.12em] flex items-center gap-1.5" style="color:#DFC69B"><span class="bank-dot" style="background:${bankColor};box-shadow:0 0 0 2px rgba(255,255,255,0.2)"></span>${esc(bank.short)} · ${esc(dt.label)}</div>
+                                <div class="text-base font-bold mt-0.5 truncate">${esc(acc.name)}</div>
+                              </div>
+                            </div>
                             <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full badge-reserve-gold shrink-0">เป้าหมายโปะ #1</span>
                           </div>
                           <div>
@@ -1199,7 +1412,10 @@
                     <article class="card-champagne p-5 flex flex-col justify-between gap-4">
                       <div class="space-y-4">
                         <div class="flex items-start justify-between gap-2">
-                          <div><div class="text-xs uppercase tracking-[0.12em] font-semibold" style="color:var(--gold)">${esc(bank.short)} · ${esc(dt.label)}</div><div class="text-base font-bold mt-0.5">${esc(acc.name)}</div></div>
+                          <div class="min-w-0">
+                            <div class="text-xs uppercase tracking-[0.12em] font-semibold flex items-center gap-1.5" style="color:var(--gold)"><span class="bank-dot" style="background:${bankColor}"></span>${esc(bank.short)} · ${esc(dt.label)}</div>
+                            <div class="text-base font-bold mt-0.5 truncate">${esc(acc.name)}</div>
+                          </div>
                           <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${acc.source === 'your_data' ? 'badge-sage' : 'badge-gold'} shrink-0">${srcTag}</span>
                         </div>
                         <div>
@@ -1272,6 +1488,68 @@
                 <button id="btn-ov-impulse" class="btn-silk px-3.5 py-1.5 text-xs">เช็กก่อนรูด 0%</button>
                 <button id="btn-ov-copy" class="btn-silk px-3.5 py-1.5 text-xs">สรุปส่ง LINE</button>
               </div>
+            </div>
+          </section>
+
+          ${lumpRankings.length > 0 ? `
+            <!-- QUICK LUMP-SUM PAYOFF COMPARATOR WITH INTERACTIVE SLIDER -->
+            <section class="panel p-6 space-y-4">
+              <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                  <span class="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full badge-gold">จำลองโปะเงินก้อนวันนี้</span>
+                  <h2 class="text-base font-bold tracking-tight mt-1.5">ลากดูความคุ้มค่า: โปะ <span class="amt" style="color:var(--gold)">${fmtBaht(lumpAmt)}</span> ใบไหนลดดอกได้เยอะสุด?</h2>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${[1000, 5000, 10000, 30000, 50000].map((v) => `<button data-lump-preset="${v}" class="px-2.5 py-1 rounded-full text-xs cursor-pointer border ${lumpAmt === v ? 'badge-gold border-[var(--gold)] font-bold' : 'soft-well'}">฿${v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v}</button>`).join('')}
+                  <input id="ov-lump-input" type="number" min="500" step="1000" value="${lumpAmt}" class="lux-input !w-28 !py-1 !px-3 !text-xs !rounded-full font-bold" />
+                </div>
+              </div>
+              <div class="space-y-1">
+                <input id="ov-lump-slider" type="range" min="1000" max="100000" step="1000" value="${clamp(lumpAmt, 1000, 100000)}" class="lux-slider" />
+                <div class="flex justify-between text-[11px]" style="color:var(--ink-subtle)"><span>฿1,000</span><span>฿25,000</span><span>฿50,000</span><span>฿100,000</span></div>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                ${lumpRankings.slice(0, 3).map((r, idx) => {
+                  const barPct = Math.max(12, Math.round((r.totalIntSaved / maxLumpSave) * 100));
+                  return `
+                    <div class="soft-well p-4 flex flex-col justify-between gap-3" style="${idx === 0 ? 'border:1.5px solid var(--gold);' : ''}">
+                      <div class="space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-xs font-bold" style="color:${idx === 0 ? 'var(--gold)' : 'var(--ink-muted)'}">${idx === 0 ? '★ คุ้มที่สุด #1' : `อันดับ #${idx + 1}`}</span>
+                          ${r.willClose ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold badge-sage">ปิดจบได้ทันที! 🎉</span>` : `<span class="text-xs" style="color:var(--ink-muted)">${fmtPct(r.acc.apr, 1)}/ปี</span>`}
+                        </div>
+                        <div class="font-bold text-sm truncate flex items-center gap-1.5"><span class="bank-dot" style="background:${getBankColor(r.acc.bankId)}"></span>${esc(r.acc.name)}</div>
+                        <div class="text-xs" style="color:var(--ink-muted)">ลดดอกเบี้ยรวม <strong class="amt" style="color:var(--sage)">${fmtBaht(r.totalIntSaved)}</strong>${r.monthsSaved > 0 ? ` · จบเร็วขึ้น <strong style="color:var(--ink)">${r.monthsSaved} เดือน</strong>` : ` (${fmtBaht(r.annualSave)}/ปี)`}</div>
+                        <div class="w-full h-1.5 rounded-full overflow-hidden" style="background:var(--track)"><div style="width:${barPct}%; height:100%; border-radius:999px; background:${idx === 0 ? 'linear-gradient(90deg, var(--gold), var(--sage))' : 'var(--line-strong)'};"></div></div>
+                      </div>
+                      <div class="flex items-center justify-between gap-2 pt-2 hairline-t">
+                        <span class="text-xs" style="color:var(--ink-muted)">โปะ ${fmtBaht(r.applied)}</span>
+                        <button data-pay-acc="${r.acc.id}" data-pay-prefill="${Math.round(r.applied)}" class="${idx === 0 ? 'btn-espresso' : 'btn-silk'} px-3 py-1 text-xs">บันทึกโปะใบนี้</button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </section>
+          ` : ''}
+
+          <!-- DEBT FREEDOM MILESTONES & GAMIFICATION -->
+          <section class="panel p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-bold tracking-tight">เส้นทางสู่อิสรภาพทางการเงิน (Milestones)</h2>
+                <p class="text-xs" style="color:var(--ink-muted)">ปลดล็อกแล้ว <strong style="color:var(--gold)">${milestones.unlocked}/${milestones.total} เหรียญ</strong>${milestones.next ? ` · เป้าหมายถัดไป: <strong style="color:var(--ink)">${milestones.next.title}</strong>` : ' · คุณบรรลุทุกเป้าหมายแล้ว! 🏆'}</p>
+              </div>
+              <button id="btn-ov-celebrate" class="btn-silk px-3 py-1 text-xs">✨ ฉลองความคืบหน้า</button>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              ${milestones.list.map((m) => `
+                <div class="milestone-chip p-3 rounded-2xl border text-center space-y-1 ${m.done ? 'badge-gold border-[var(--gold)]' : 'soft-well opacity-65'}">
+                  <div class="text-lg leading-none">${m.done ? m.icon : '🔒'}</div>
+                  <div class="text-xs font-bold leading-tight" style="color:${m.done ? 'var(--ink)' : 'var(--ink-muted)'}">${m.title}</div>
+                  <div class="text-[11px] leading-tight" style="color:var(--ink-muted)">${m.desc}</div>
+                </div>
+              `).join('')}
             </div>
           </section>
 
@@ -2200,31 +2478,102 @@
       return { ok: false, text: '', method: 'image-ocr' };
     }
 
-    function renderScannedItemsReportHtml(report, filterKind = 'all', showRaw = false) {
+    function getTodayYmDay() {
+      const d = new Date();
+      const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      return { ym, day: d.getDate(), year: d.getFullYear(), month: d.getMonth() + 1 };
+    }
+
+    function buildScannedItemsCsv(report) {
+      const items = (report && report.items) || [];
+      const header = 'index,date,category,kind,description,amount,isCredit';
+      const rows = items.map((it, idx) => [
+        idx + 1,
+        `"${String(it.date || '').replace(/"/g, '""')}"`,
+        `"${String(it.category || '').replace(/"/g, '""')}"`,
+        it.kind || 'charge',
+        `"${String(it.description || '').replace(/"/g, '""')}"`,
+        (it.isCredit ? -Math.abs(Number(it.amount) || 0) : Math.abs(Number(it.amount) || 0)).toFixed(2),
+        it.isCredit ? 'true' : 'false',
+      ].join(','));
+      return '\uFEFF' + [header, ...rows].join('\n');
+    }
+
+    function buildCalendarIcs(accounts) {
+      const now = new Date();
+      const dtStamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+      const active = (accounts || []).filter((a) => Number(a.balance) > 0);
+      const pad = (n) => String(n).padStart(2, '0');
+      const events = active.map((a) => {
+        const due = clamp(Number(a.dueDay) || 15, 1, 28);
+        let y = now.getFullYear(), m = now.getMonth() + 1;
+        if (due < now.getDate()) { m += 1; if (m > 12) { m = 1; y += 1; } }
+        const dtStart = `${y}${pad(m)}${pad(due)}`;
+        const summary = `ครบกำหนดชำระ ${a.name} (${getBank(a.bankId).short}) — ขั้นต่ำ ${fmtBaht(a.minPayment)}`;
+        const desc = `ยอดคงเหลือ ${fmtBaht(a.balance)} | ดอกเบี้ย ${fmtPct(a.apr)}/ปี | ขั้นต่ำ ${fmtBaht(a.minPayment)} | สร้างจาก DEBT OS`;
+        return [
+          'BEGIN:VEVENT',
+          `UID:debt-os-${a.id}@debt-os.local`,
+          `DTSTAMP:${dtStamp}`,
+          `DTSTART;VALUE=DATE:${dtStart}`,
+          `RRULE:FREQ=MONTHLY;BYMONTHDAY=${due}`,
+          `SUMMARY:${summary.replace(/[\r\n,;]/g, ' ')}`,
+          `DESCRIPTION:${desc.replace(/[\r\n,;]/g, ' ')}`,
+          'BEGIN:VALARM',
+          'TRIGGER:-P2D',
+          'ACTION:DISPLAY',
+          `DESCRIPTION:อีก 2 วันครบกำหนดชำระ ${String(a.name || '').replace(/[\r\n,;]/g, ' ')}`,
+          'END:VALARM',
+          'END:VEVENT',
+        ].join('\r\n');
+      });
+      return [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//DEBT OS v2//Due Date Reminders//TH',
+        'CALSCALE:GREGORIAN',
+        'METHOD:PUBLISH',
+        'X-WR-CALNAME:DEBT OS วันครบกำหนดชำระหนี้',
+        ...events,
+        'END:VCALENDAR',
+      ].join('\r\n');
+    }
+
+    function renderScannedItemsReportHtml(report, filterKind = 'all', showRaw = false, searchQuery = '') {
       if (!report) return '';
       const allItems = report.items || [];
       const sum = report.summary || summarizeScanItems(allItems);
       const rawLines = report.rawLines || [];
+      const sq = String(searchQuery || '').trim().toLowerCase();
       const filterMatch = (it) => {
-        if (filterKind === 'all') return true;
-        if (filterKind === 'spend') return it.kind === 'charge' || it.kind === 'installment';
-        if (filterKind === 'interest_fee') return it.kind === 'interest_fee';
-        if (filterKind === 'payment') return it.kind === 'payment';
-        if (filterKind === 'summary') return it.kind === 'summary' || it.kind === 'account';
+        if (filterKind === 'spend' && !(it.kind === 'charge' || it.kind === 'installment')) return false;
+        if (filterKind === 'interest_fee' && it.kind !== 'interest_fee') return false;
+        if (filterKind === 'payment' && it.kind !== 'payment') return false;
+        if (filterKind === 'summary' && !(it.kind === 'summary' || it.kind === 'account')) return false;
+        if (sq) {
+          const hay = `${it.date || ''} ${it.description || ''} ${it.category || ''} ${it.metaText || ''}`.toLowerCase();
+          if (!hay.includes(sq)) return false;
+        }
         return true;
       };
       const filtered = allItems.filter(filterMatch);
-      const methodLabel = report.method === 'pdf-ocr'
-        ? `PDF สแกน (AI OCR · ${report.pageCount || 1} หน้า)`
-        : report.method === 'pdf-text'
-          ? `PDF · ${report.pageCount || 1} หน้า`
-          : report.method === 'image-ocr'
-            ? 'รูปภาพ (AI OCR)'
-            : report.fileType === 'csv'
-              ? 'CSV / ตาราง'
-              : report.fileType === 'json'
-                ? 'JSON'
-                : 'ข้อความ / เอกสาร';
+      const topCharges = allItems
+        .filter((it) => it.kind === 'charge' || it.kind === 'installment' || it.kind === 'interest_fee')
+        .sort((a, b) => b.amount - a.amount)
+        .slice(0, 3);
+      const methodLabel = report.method === 'batch'
+        ? `สแกนรวม ${report.fileCount || 2} ไฟล์`
+        : report.method === 'pdf-ocr'
+          ? `PDF สแกน (AI OCR · ${report.pageCount || 1} หน้า)`
+          : report.method === 'pdf-text'
+            ? `PDF · ${report.pageCount || 1} หน้า`
+            : report.method === 'image-ocr'
+              ? 'รูปภาพ (AI OCR)'
+              : report.fileType === 'csv'
+                ? 'CSV / ตาราง'
+                : report.fileType === 'json'
+                  ? 'JSON'
+                  : 'ข้อความ / เอกสาร';
       const kindBadge = (it) => {
         if (it.kind === 'payment') return 'badge-sage';
         if (it.kind === 'interest_fee') return 'badge-terra';
@@ -2252,11 +2601,14 @@
                 ไฟล์: <strong style="color:var(--ink)">${esc(report.fileName || 'เอกสารที่อัปโหลด')}</strong> · ${esc(methodLabel)}
               </div>
             </div>
-            ${rawLines.length ? `
-              <button type="button" id="ocr-toggle-raw" class="btn-silk px-2.5 py-1 text-xs">
-                ${showRaw ? 'ซ่อนข้อความดิบ' : `ดูข้อความดิบ (${rawLines.length} บรรทัด)`}
-              </button>
-            ` : ''}
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${allItems.length > 0 ? `<button type="button" id="ocr-export-csv" class="btn-silk px-2.5 py-1 text-xs">ส่งออกรายการ CSV</button>` : ''}
+              ${rawLines.length ? `
+                <button type="button" id="ocr-toggle-raw" class="btn-silk px-2.5 py-1 text-xs">
+                  ${showRaw ? 'ซ่อนข้อความดิบ' : `ดูข้อความดิบ (${rawLines.length} บรรทัด)`}
+                </button>
+              ` : ''}
+            </div>
           </div>
 
           ${allItems.length > 0 ? `
@@ -2279,6 +2631,21 @@
               </div>
             </div>
 
+            ${(sum.interestFeeTotal > 0 || topCharges.length > 0) ? `
+              <div class="p-3 rounded-xl text-xs space-y-1.5" style="background:var(--surface);border:1px solid var(--line)">
+                <div class="font-bold flex items-center justify-between gap-2">
+                  <span style="color:var(--gold)">⚡ จุดสังเกตจากไฟล์นี้</span>
+                  ${sum.installmentCount > 0 ? `<span class="px-2 py-0.5 rounded-full badge-amber font-semibold">ผ่อนชำระ ${sum.installmentCount} รายการ (${fmtBaht(sum.installmentTotal)})</span>` : ''}
+                </div>
+                ${sum.interestFeeTotal > 0 ? `
+                  <div style="color:var(--terracotta)">• พบ <strong>ดอกเบี้ย/ค่าธรรมเนียม ${fmtBaht(sum.interestFeeTotal)}</strong> (${sum.interestFeeCount} รายการ) — หากโปะเพิ่มหรือขอ Retention จะลดต้นทุนส่วนนี้ได้ทันที</div>
+                ` : ''}
+                ${topCharges.length > 0 ? `
+                  <div style="color:var(--ink-muted)">• รายการยอดสูงสุด: ${topCharges.map((t) => `<strong style="color:var(--ink)">${esc(t.description.slice(0, 28))}</strong> (${fmtBaht(t.amount)})`).join(' · ')}</div>
+                ` : ''}
+              </div>
+            ` : ''}
+
             ${sum.topCategories.length > 0 ? `
               <div class="flex flex-wrap items-center gap-1.5 text-xs">
                 <span style="color:var(--ink-muted)">หมวดที่พบ:</span>
@@ -2290,17 +2657,18 @@
               </div>
             ` : ''}
 
-            ${filters.length > 2 ? `
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap gap-1.5">
-                ${filters.map((f) => `
+                ${filters.length > 2 ? filters.map((f) => `
                   <button type="button" data-scan-filter="${f.id}" class="px-2.5 py-1 rounded-full text-xs cursor-pointer border ${filterKind === f.id ? 'badge-gold border-[var(--gold)] font-bold' : ''}" style="${filterKind === f.id ? '' : 'background:var(--surface);border-color:var(--line);color:var(--ink-muted)'}">${f.label}</button>
-                `).join('')}
+                `).join('') : ''}
               </div>
-            ` : ''}
+              ${allItems.length >= 3 ? `<input id="ocr-item-search" type="text" value="${esc(searchQuery)}" placeholder="ค้นหารายการในไฟล์..." class="lux-input !w-44 !py-1 !px-3 !text-xs !rounded-full" />` : ''}
+            </div>
 
             <div class="rounded-xl overflow-hidden" style="background:var(--surface);border:1px solid var(--line)">
               <div class="max-h-60 overflow-y-auto divide-y" style="border-color:var(--line)">
-                ${filtered.map((it, idx) => `
+                ${filtered.length ? filtered.map((it, idx) => `
                   <div class="px-3 py-2.5 flex items-start justify-between gap-3 text-xs">
                     <div class="min-w-0 flex-1">
                       <div class="flex flex-wrap items-center gap-1.5">
@@ -2315,7 +2683,7 @@
                       ${it.isCredit ? '-' : ''}${fmtBaht(it.amount)}
                     </div>
                   </div>
-                `).join('')}
+                `).join('') : `<div class="p-4 text-center text-xs" style="color:var(--ink-muted)">ไม่พบรายการที่ตรงกับคำค้นหา "${esc(searchQuery)}"</div>`}
               </div>
             </div>
           ` : `
@@ -2336,7 +2704,8 @@
       if (!acc || !acc.scannedReport) return;
       let filterKind = 'all';
       let showRaw = false;
-      const renderInner = () => {
+      let searchQuery = '';
+      const renderInner = (refocusSearch = false) => {
         openModal(`
           <div class="panel w-full max-w-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <div class="flex items-start justify-between gap-2">
@@ -2346,7 +2715,7 @@
               </div>
               <button id="m-x" class="text-lg cursor-pointer px-1" style="color:var(--ink-muted)">×</button>
             </div>
-            ${renderScannedItemsReportHtml(acc.scannedReport, filterKind, showRaw)}
+            ${renderScannedItemsReportHtml(acc.scannedReport, filterKind, showRaw, searchQuery)}
             <div class="flex justify-end pt-2 hairline-t">
               <button id="scan-modal-close" class="btn-espresso px-5 py-2 text-xs">ปิดหน้าต่าง</button>
             </div>
@@ -2356,9 +2725,20 @@
         document.getElementById('scan-modal-close').onclick = closeModal;
         const rawBtn = document.getElementById('ocr-toggle-raw');
         if (rawBtn) rawBtn.onclick = () => { showRaw = !showRaw; renderInner(); };
+        const expBtn = document.getElementById('ocr-export-csv');
+        if (expBtn) expBtn.onclick = () => {
+          const safeName = String(acc.name || 'statement').replace(/[^a-zA-Z0-9ก-๙_-]+/g, '_').slice(0, 30);
+          downloadFile(`debt-os-items-${safeName}.csv`, buildScannedItemsCsv(acc.scannedReport), 'text/csv;charset=utf-8');
+          showToast('ส่งออกรายการที่สแกนเป็น CSV เรียบร้อย');
+        };
         document.querySelectorAll('[data-scan-filter]').forEach((b) => {
           b.onclick = () => { filterKind = b.dataset.scanFilter; renderInner(); };
         });
+        const sIn = document.getElementById('ocr-item-search');
+        if (sIn) {
+          sIn.oninput = (e) => { searchQuery = e.target.value; renderInner(true); };
+          if (refocusSearch) { sIn.focus(); sIn.setSelectionRange(sIn.value.length, sIn.value.length); }
+        }
       };
       renderInner();
     }
@@ -2371,6 +2751,7 @@
       let scanReport = null;
       let scanFilterKind = 'all';
       let scanShowRaw = false;
+      let scanSearchQuery = '';
       let extractedBanner = '';
       let extractedIsWarning = false;
       let previewImageUrl = null;
@@ -2386,7 +2767,7 @@
         }
       };
 
-      const renderInner = () => {
+      const renderInner = (refocusScanSearch = false) => {
         const isOcr = tab === 'ocr';
         const openBanks = BANKS.filter((b) => b.openData);
         const hintBankKeys = ['KTC', 'KBANK', 'SCB', 'UOB', 'TTB', 'BAY'];
@@ -2457,7 +2838,7 @@
                   ` : ''}
 
                   <!-- Detailed Breakdown of All Detected Line Items in the Scanned File -->
-                  ${renderScannedItemsReportHtml(scanReport, scanFilterKind, scanShowRaw)}
+                  ${renderScannedItemsReportHtml(scanReport, scanFilterKind, scanShowRaw, scanSearchQuery)}
 
                   <!-- Editable Accounts to Import -->
                   <div class="space-y-2.5">
@@ -2504,13 +2885,13 @@
                   </div>
                 </div>
               ` : `
-                <!-- Real Drag-and-Drop File Upload (ZERO mock samples) -->
+                <!-- Real Drag-and-Drop File Upload (ZERO mock samples · supports single or multiple files) -->
                 <div id="ocr-drop" class="drop-zone p-5 text-center space-y-2.5 cursor-pointer">
-                  <div class="text-sm font-bold">อัปโหลดไฟล์ใบแจ้งยอดจริงจากเครื่องของคุณ</div>
+                  <div class="text-sm font-bold">อัปโหลดไฟล์ใบแจ้งยอดจริงจากเครื่องของคุณ (เลือกได้ทีละหลายไฟล์)</div>
                   <div class="text-xs" style="color:var(--ink-muted)">รองรับ PDF (รวมถึง PDF ติดรหัสผ่าน 🔒 และ PDF สแกนรูป), CSV, TXT, JSON หรือรูปสลิป/ใบแจ้งยอด (JPG/PNG) — แสดงรายละเอียดทุกรายการที่ตรวจพบ</div>
                   <label class="inline-block btn-espresso px-4 py-2 text-xs mt-1 cursor-pointer">
                     เลือกไฟล์จริงจากเครื่อง
-                    <input id="ocr-file-input" type="file" accept=".csv,.txt,.json,.pdf,image/*" class="hidden" />
+                    <input id="ocr-file-input" type="file" multiple accept=".csv,.txt,.json,.pdf,image/*" class="hidden" />
                   </label>
                 </div>
 
@@ -2742,12 +3123,76 @@
             reader.readAsText(file);
           }
         };
-        if (fileIn) fileIn.onchange = (e) => handleFile(e.target.files[0]);
+        const readOneFileForBatch = (file, idx, total) => new Promise((resolve) => {
+          updateScanStatus(`กำลังสแกนไฟล์ ${idx + 1}/${total}: ${file.name}...`);
+          if (file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf') {
+            const reader = new FileReader();
+            reader.onload = async () => {
+              const bytes = new Uint8Array(reader.result || new ArrayBuffer(0));
+              const res = await extractPdfTextClientSide(bytes, '', file.name, updateScanStatus);
+              resolve({ file, text: res.ok ? (res.text || '') : '', needPassword: !res.ok && res.needPassword, bytes, meta: { method: res.method || 'pdf-text', pageCount: res.pageCount || 1, fileType: 'pdf' } });
+            };
+            reader.onerror = () => resolve({ file, text: '', meta: { fileType: 'pdf' } });
+            reader.readAsArrayBuffer(file);
+          } else if (file.type.startsWith('image/')) {
+            (async () => {
+              const ocrRes = await extractImageTextClientSide(file, updateScanStatus);
+              resolve({ file, text: ocrRes.text || '', meta: { method: 'image-ocr', fileType: 'image' } });
+            })();
+          } else {
+            const reader = new FileReader();
+            const ext = (file.name.split('.').pop() || 'text').toLowerCase();
+            reader.onload = () => resolve({ file, text: reader.result || '', meta: { fileType: ext } });
+            reader.onerror = () => resolve({ file, text: '', meta: { fileType: ext } });
+            reader.readAsText(file);
+          }
+        });
+        const handleFiles = async (fileList) => {
+          const files = [...(fileList || [])].filter(Boolean);
+          if (!files.length) return;
+          if (files.length === 1) { handleFile(files[0]); return; }
+          clearPreviewUrl();
+          showScanning();
+          const combinedItems = [];
+          const combinedRaw = [];
+          const combinedAccounts = [];
+          const skippedLocked = [];
+          for (let i = 0; i < files.length; i++) {
+            const r = await readOneFileForBatch(files[i], i, files.length);
+            if (r.needPassword) { skippedLocked.push(files[i].name); continue; }
+            const rep = parseStatementLineItems(r.text, files[i].name, { fileName: files[i].name, ...r.meta });
+            const accs = parseUploadedStatementText(r.text, files[i].name, rep);
+            for (const it of (rep.items || [])) {
+              combinedItems.push({ ...it, id: `scan_${combinedItems.length}`, metaText: [it.metaText, `ไฟล์: ${files[i].name}`].filter(Boolean).join(' · ') });
+            }
+            if ((rep.rawLines || []).length) {
+              combinedRaw.push(`=== ${files[i].name} ===`, ...rep.rawLines.slice(0, 60));
+            }
+            for (const a of accs) combinedAccounts.push(a);
+          }
+          scanFilterKind = 'all';
+          scanShowRaw = false;
+          scanSearchQuery = '';
+          scanReport = {
+            fileName: `${files.length} ไฟล์ (${files.map((f) => f.name).slice(0, 2).join(', ')}${files.length > 2 ? ` +${files.length - 2}` : ''})`,
+            fileCount: files.length,
+            method: 'batch',
+            fileType: 'batch',
+            items: combinedItems,
+            summary: summarizeScanItems(combinedItems),
+            rawLines: combinedRaw,
+          };
+          extractedItems = combinedAccounts.length ? combinedAccounts : [{ name: 'บัญชีจากเอกสาร', bankId: 'OTHER', type: 'credit_card', balance: 0, apr: 16, minPayment: 0, dueDay: 15, creditLimit: 0, source: 'ocr', unparsed: true }];
+          extractedIsWarning = skippedLocked.length > 0 || (combinedItems.length === 0 && extractedItems.every((x) => x.unparsed));
+          extractedBanner = `สแกนรวม ${files.length} ไฟล์เสร็จสิ้น · พบ ${extractedItems.length} บัญชี และ ${combinedItems.length} รายการ${skippedLocked.length ? ` (ข้ามไฟล์ PDF ติดรหัสผ่าน ${skippedLocked.length} ไฟล์ — อัปโหลดแยกทีละไฟล์เพื่อปลดล็อก)` : ''}`;
+          renderInner();
+        };
+        if (fileIn) fileIn.onchange = (e) => handleFiles(e.target.files);
         const dz = document.getElementById('ocr-drop');
         if (dz) {
           dz.ondragover = (e) => { e.preventDefault(); dz.classList.add('drag-over'); };
           dz.ondragleave = () => dz.classList.remove('drag-over');
-          dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove('drag-over'); handleFile(e.dataTransfer.files[0]); };
+          dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove('drag-over'); handleFiles(e.dataTransfer.files); };
         }
 
         // Real Paste-Text Statement Analyzer
@@ -2786,9 +3231,19 @@
           b.onclick = () => { clearPreviewUrl(); closeModal(); openScannedItemsModal(b.dataset.liveScan); };
         });
 
-        // Scanned report filter & raw-text toggle bindings
+        // Scanned report filter, search, CSV export & raw-text toggle bindings
         const rawToggleBtn = document.getElementById('ocr-toggle-raw');
         if (rawToggleBtn) rawToggleBtn.onclick = () => { scanShowRaw = !scanShowRaw; renderInner(); };
+        const expScanCsvBtn = document.getElementById('ocr-export-csv');
+        if (expScanCsvBtn && scanReport) expScanCsvBtn.onclick = () => {
+          downloadFile(`debt-os-scanned-items-${state.calendar.month}.csv`, buildScannedItemsCsv(scanReport), 'text/csv;charset=utf-8');
+          showToast('ส่งออกรายการที่สแกนเป็น CSV เรียบร้อย');
+        };
+        const scanSearchIn = document.getElementById('ocr-item-search');
+        if (scanSearchIn) {
+          scanSearchIn.oninput = (e) => { scanSearchQuery = e.target.value; renderInner(true); };
+          if (refocusScanSearch) { scanSearchIn.focus(); scanSearchIn.setSelectionRange(scanSearchIn.value.length, scanSearchIn.value.length); }
+        }
         document.querySelectorAll('[data-scan-filter]').forEach((b) => {
           b.onclick = () => { scanFilterKind = b.dataset.scanFilter; renderInner(); };
         });
@@ -2855,7 +3310,7 @@
             state.accounts.push(acc);
             state.consolidation.selectedIds.push(acc.id);
           }
-          clearPreviewUrl(); saveState(); closeModal(); showToast(`นำเข้า ${valid.length} บัญชีจริง${compactReport && compactReport.items.length ? ` (พร้อม ${compactReport.items.length} รายการจากไฟล์)` : ''} เข้าพอร์ตเรียบร้อย!`); render();
+          clearPreviewUrl(); saveState(); closeModal(); launchConfetti('normal'); showToast(`นำเข้า ${valid.length} บัญชีจริง${compactReport && compactReport.items.length ? ` (พร้อม ${compactReport.items.length} รายการจากไฟล์)` : ''} เข้าพอร์ตเรียบร้อย!`); render();
         };
 
         // Your Data bindings (links ONLY to user's real accounts — zero fabricated accounts)
@@ -3096,23 +3551,25 @@
     }
 
     function renderCalendar(metrics) {
-      const ym = state.calendar.month || '2026-12', paidMap = state.calendar.paidByMonth[ym] || {}, todayDay = 12;
+      const todayInfo = getTodayYmDay();
+      const ym = state.calendar.month || todayInfo.ym, paidMap = state.calendar.paidByMonth[ym] || {}, todayDay = todayInfo.day;
+      const isCurrentYm = ym === todayInfo.ym;
       const sorted = [...metrics.activeAccs].sort((a, b) => a.dueDay - b.dueDay), paidCount = sorted.filter((a) => paidMap[a.id]).length;
       const selDay = state.calendar.selectedDay, filtered = selDay ? sorted.filter((a) => Number(a.dueDay) === Number(selDay)) : sorted, ledger = state.calendar.ledger || [];
       return `
         <div class="rise-in space-y-6">
           <section class="panel p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div><h2 class="text-base font-bold">รอบบิล ${formatMonthInputThai(ym)} · ชำระแล้ว ${paidCount}/${sorted.length} บัญชี</h2><p class="text-xs mt-0.5" style="color:var(--ink-muted)">คลิกวันที่เพื่อกรองรายการ หรือบันทึกจ่ายจริงตัดเงินต้นอัตโนมัติ</p></div>
-            <div class="flex items-center gap-2"><input id="cal-ym" type="month" value="${esc(ym)}" class="lux-input w-40 !py-1.5 !text-xs !rounded-full" /><button id="btn-cal-reset" class="btn-silk px-3 py-1.5 text-xs">รีเซ็ตเดือนนี้</button></div>
+            <div><h2 class="text-base font-bold">รอบบิล ${formatMonthInputThai(ym)} · ชำระแล้ว ${paidCount}/${sorted.length} บัญชี</h2><p class="text-xs mt-0.5" style="color:var(--ink-muted)">คลิกวันที่เพื่อกรองรายการ บันทึกจ่ายจริงตัดเงินต้น หรือส่งออกแจ้งเตือนเข้าปฏิทินมือถือ</p></div>
+            <div class="flex flex-wrap items-center gap-2"><input id="cal-ym" type="month" value="${esc(ym)}" class="lux-input w-40 !py-1.5 !text-xs !rounded-full" /><button id="btn-cal-ics" class="btn-espresso px-3.5 py-1.5 text-xs">📅 แจ้งเตือนปฏิทิน (.ics)</button><button id="btn-cal-reset" class="btn-silk px-3 py-1.5 text-xs">รีเซ็ตเดือนนี้</button></div>
           </section>
           <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div class="lg:col-span-5 panel p-6 space-y-4">
               <div class="flex items-center justify-between"><h3 class="text-sm font-bold">รายการครบกำหนด (${filtered.length})</h3>${selDay ? `<button id="btn-cal-all" class="text-xs font-semibold cursor-pointer" style="color:var(--gold)">แสดงทุกวัน</button>` : ''}</div>
-              <div class="hairline-divide">${filtered.map((a) => { const isPaid = !!paidMap[a.id], over = !isPaid && a.dueDay < todayDay && ym === '2026-12'; return `<div class="py-3.5 flex items-center justify-between gap-3"><div class="min-w-0"><div class="font-semibold text-sm truncate ${isPaid ? 'line-through opacity-50' : ''}">${esc(a.name)}</div><div class="text-xs" style="color:var(--ink-muted)">วันที่ ${a.dueDay} · ขั้นต่ำ <span class="amt">${fmtBaht(a.minPayment)}</span> · <span class="font-semibold" style="color:${isPaid ? 'var(--sage)' : over ? 'var(--terracotta)' : 'var(--amber)'}">${isPaid ? 'ชำระแล้ว' : over ? 'เลยกำหนด' : 'รอชำระ'}</span></div></div><button data-pay-acc="${a.id}" class="${isPaid ? 'btn-silk' : 'btn-espresso'} px-3 py-1.5 text-xs shrink-0">${isPaid ? 'จ่ายเพิ่ม' : 'บันทึกจ่าย'}</button></div>`; }).join('')}</div>
+              <div class="hairline-divide">${filtered.map((a) => { const isPaid = !!paidMap[a.id], over = !isPaid && a.dueDay < todayDay && isCurrentYm; return `<div class="py-3.5 flex items-center justify-between gap-3"><div class="min-w-0"><div class="font-semibold text-sm truncate ${isPaid ? 'line-through opacity-50' : ''}">${esc(a.name)}</div><div class="text-xs" style="color:var(--ink-muted)">วันที่ ${a.dueDay} · ขั้นต่ำ <span class="amt">${fmtBaht(a.minPayment)}</span> · <span class="font-semibold" style="color:${isPaid ? 'var(--sage)' : over ? 'var(--terracotta)' : 'var(--amber)'}">${isPaid ? 'ชำระแล้ว' : over ? 'เลยกำหนด' : 'รอชำระ'}</span></div></div><button data-pay-acc="${a.id}" class="${isPaid ? 'btn-silk' : 'btn-espresso'} px-3 py-1.5 text-xs shrink-0">${isPaid ? 'จ่ายเพิ่ม' : 'บันทึกจ่าย'}</button></div>`; }).join('')}</div>
             </div>
             <div class="lg:col-span-7 panel p-6 space-y-4">
               <h3 class="text-sm font-bold">ปฏิทินครบกำหนด (วันที่ 1 – 31)</h3>
-              <div class="grid grid-cols-7 gap-2">${Array.from({ length: 31 }, (_, i) => i + 1).map((day) => { const due = sorted.filter((a) => Number(a.dueDay) === day), allPaid = due.length > 0 && due.every((a) => paidMap[a.id]), isSel = Number(selDay) === day, isToday = day === todayDay && ym === '2026-12'; let cls = 'soft-well'; if (due.length > 0) cls = allPaid ? 'badge-sage' : (day < todayDay && ym === '2026-12') ? 'badge-terra' : 'badge-amber'; return `<button data-cal-d="${day}" class="${cls} rounded-2xl p-2 min-h-[54px] flex flex-col justify-between text-left cursor-pointer" style="${isSel ? 'box-shadow:0 0 0 2px var(--gold);' : ''}"><span class="text-xs font-bold flex justify-between">${day}${isToday ? '<span style="color:var(--gold)">•</span>' : ''}</span><span class="text-xs truncate">${due.length === 1 ? esc(due[0].name) : due.length > 1 ? due.length + ' บัญชี' : isToday ? 'วันนี้' : ''}</span></button>`; }).join('')}</div>
+              <div class="grid grid-cols-7 gap-2">${Array.from({ length: 31 }, (_, i) => i + 1).map((day) => { const due = sorted.filter((a) => Number(a.dueDay) === day), allPaid = due.length > 0 && due.every((a) => paidMap[a.id]), isSel = Number(selDay) === day, isToday = day === todayDay && isCurrentYm; let cls = 'soft-well'; if (due.length > 0) cls = allPaid ? 'badge-sage' : (day < todayDay && isCurrentYm) ? 'badge-terra' : 'badge-amber'; return `<button data-cal-d="${day}" class="${cls} rounded-2xl p-2 min-h-[54px] flex flex-col justify-between text-left cursor-pointer" style="${isSel ? 'box-shadow:0 0 0 2px var(--gold);' : ''}"><span class="text-xs font-bold flex justify-between">${day}${isToday ? '<span style="color:var(--gold)">•</span>' : ''}</span><span class="text-xs truncate">${due.length === 1 ? esc(due[0].name) : due.length > 1 ? due.length + ' บัญชี' : isToday ? 'วันนี้' : ''}</span></button>`; }).join('')}</div>
             </div>
           </section>
           <section class="panel p-6 space-y-3">
@@ -3403,7 +3860,14 @@
         if (!state.calendar.paidByMonth[ym]) state.calendar.paidByMonth[ym] = {};
         state.calendar.paidByMonth[ym][acc.id] = true;
         state.calendar.ledger.unshift({ id: 'pay_' + Date.now(), month: ym, accountId: acc.id, accountName: acc.name, amount: amt, interest: ip, principal: pc, balanceAfter: acc.balance, note: document.getElementById('p-n').value.trim() });
-        saveState(); closeModal(); showToast(`บันทึกจ่าย ${acc.name} ${fmtBaht(amt)} เรียบร้อย`); render();
+        const closedNow = acc.balance <= 0;
+        const yearlySave = Math.round(pc * (acc.apr / 100));
+        saveState(); closeModal();
+        launchConfetti(closedNow ? 'grand' : 'normal');
+        showToast(closedNow
+          ? `🎉 ยินดีด้วย! ปิดบัญชี ${acc.name} เป็น ฿0 สำเร็จ!`
+          : `บันทึกจ่าย ${acc.name} ${fmtBaht(amt)} แล้ว · ลดดอกไปได้อีก ${fmtBaht(yearlySave)}/ปี!`);
+        render();
       };
     }
 
@@ -3472,6 +3936,14 @@
       document.querySelectorAll('[data-goto-plan]').forEach((b) => { b.onclick = () => { state.ui.activeTab = 'plan'; state.ui.planSubTab = b.dataset.gotoPlan; saveState(); render(); }; });
       document.querySelectorAll('[data-dn-mode]').forEach((b) => { b.onclick = () => { state.ui.donutMode = b.dataset.dnMode; saveState(); render(); }; });
       document.querySelectorAll('[data-acc-view]').forEach((b) => { b.onclick = () => { state.ui.accountView = b.dataset.accView; saveState(); render(); }; });
+      document.querySelectorAll('[data-filter-type]').forEach((b) => { b.onclick = () => { state.ui.filterType = b.dataset.filterType; saveState(); render(); }; });
+      document.querySelectorAll('[data-lump-preset]').forEach((b) => { b.onclick = () => { state.ui.quickLumpAmount = Number(b.dataset.lumpPreset); saveState(); render(); }; });
+      const ovLump = document.getElementById('ov-lump-input'); if (ovLump) ovLump.onchange = (e) => { state.ui.quickLumpAmount = Math.max(500, Number(e.target.value) || 10000); saveState(); render(); };
+      const ovLumpSl = document.getElementById('ov-lump-slider'); if (ovLumpSl) ovLumpSl.oninput = (e) => { state.ui.quickLumpAmount = Number(e.target.value) || 10000; saveState(); render(); };
+      const ovCel = document.getElementById('btn-ov-celebrate'); if (ovCel) ovCel.onclick = () => { launchConfetti('grand'); showToast('✨ เก่งมาก! ทุกบาทที่โปะคือการซื้ออิสรภาพคืนให้ตัวเอง'); };
+      const mqScan = document.getElementById('mob-quick-scan'); if (mqScan) mqScan.onclick = () => openZeroFrictionModal('ocr');
+      const mqAi = document.getElementById('mob-quick-ai'); if (mqAi) mqAi.onclick = () => { state.ui.activeTab = 'copilot'; saveState(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+      const mqAdd = document.getElementById('mob-quick-add'); if (mqAdd) mqAdd.onclick = () => openAccountModal(null);
       const ovs = document.getElementById('ov-search'); if (ovs) ovs.oninput = (e) => { state.ui.search = e.target.value; saveState(); render(); const n = document.getElementById('ov-search'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
       const ovsort = document.getElementById('ov-sort'); if (ovsort) ovsort.onchange = (e) => { state.ui.sortBy = e.target.value; saveState(); render(); };
       document.querySelectorAll('[data-pay-acc]').forEach((b) => { b.onclick = () => openPaymentModal(b.dataset.payAcc, b.dataset.payPrefill || null); });
@@ -3510,6 +3982,11 @@
 
       // Calendar & NCB
       const cym = document.getElementById('cal-ym'); if (cym) cym.onchange = (e) => { state.calendar.month = e.target.value; state.calendar.selectedDay = null; saveState(); render(); };
+      const cics = document.getElementById('btn-cal-ics'); if (cics) cics.onclick = () => {
+        if (!metrics.activeAccs.length) { showToast('ยังไม่มีบัญชีหนี้ที่ต้องแจ้งเตือน', 'warning'); return; }
+        downloadFile('debt-os-due-reminders.ics', buildCalendarIcs(metrics.activeAccs), 'text/calendar;charset=utf-8');
+        showToast('ดาวน์โหลดไฟล์แจ้งเตือนปฏิทิน (.ics) แล้ว — เปิดเพื่อเพิ่มลง Apple/Google Calendar ได้เลย');
+      };
       const cres = document.getElementById('btn-cal-reset'); if (cres) cres.onclick = () => { state.calendar.paidByMonth[state.calendar.month] = {}; saveState(); showToast('รีเซ็ตรอบนี้แล้ว'); render(); };
       const call = document.getElementById('btn-cal-all'); if (call) call.onclick = () => { state.calendar.selectedDay = null; saveState(); render(); };
       document.querySelectorAll('[data-cal-d]').forEach((b) => { b.onclick = () => { const d = Number(b.dataset.calD); state.calendar.selectedDay = Number(state.calendar.selectedDay) === d ? null : d; saveState(); render(); }; });

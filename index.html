@@ -2425,22 +2425,50 @@
       };
     }
 
+    function fmtBahtExact(n) {
+      const v = Number(n) || 0;
+      const hasDec = Math.abs(v - Math.round(v)) > 0.004;
+      return '฿' + v.toLocaleString('en-US', hasDec ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 });
+    }
+
+    function cleanStatementLine(str) {
+      let s = String(str || '').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!s) return '';
+      // If a legacy Thai PDF font emits Latin-1 mojibake before "/" (e.g. "° Â n ª Á · / TOTAL CREDIT LINE"), keep the clean side
+      if (s.includes('/') && /[\u00A0-\u00FF]/.test(s)) {
+        const parts = s.split('/').map((p) => p.trim());
+        const cleanedParts = parts.filter((p) => {
+          if (!p) return false;
+          const mojCount = (p.match(/[\u00A0-\u00FF]/g) || []).length;
+          const goodCount = (p.match(/[A-Za-z0-9ก-๙]/g) || []).length;
+          return !(mojCount >= 2 && mojCount * 2 >= goodCount);
+        });
+        if (cleanedParts.length) s = cleanedParts.join(' / ');
+      }
+      // Strip remaining Latin-1 mojibake glyphs (keeping real Thai \u0E00-\u0E7F, ASCII, and currency symbols)
+      s = s.replace(/[\u00A0-\u00FF]+/g, ' ').replace(/\s+/g, ' ').trim();
+      // Remove orphan 1-char Latin artifacts left over before "/" or at start when mojibake was stripped
+      s = s.replace(/^(?:[a-zA-Z·•'`´¨^~|¦]\s+){2,}(?=[A-Zก-๙\/])/, '').replace(/^\/\s*/, '').trim();
+      return s;
+    }
+
     function parseStatementLineItems(text, filename, meta = {}) {
       const clean = String(text || '');
       const rawLines = clean.split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
       const items = [];
+      const detectedCards = [];
       const seenKeys = new Set();
       const pushItem = (it) => {
-        const desc = String(it.description || '').replace(/\s+/g, ' ').trim();
+        const desc = cleanStatementLine(it.description || '');
         const amt = Math.abs(Number(it.amount) || 0);
         if (!desc || !(amt > 0)) return;
-        const key = `${it.kind}|${it.date || ''}|${desc.toLowerCase().slice(0, 40)}|${amt.toFixed(2)}`;
+        const key = `${it.kind}|${it.date || ''}|${desc.toLowerCase().slice(0, 44)}|${amt.toFixed(2)}`;
         if (seenKeys.has(key)) return;
         seenKeys.add(key);
         items.push({
           id: `scan_${items.length}`,
           date: it.date || '',
-          description: desc.slice(0, 90),
+          description: desc.slice(0, 96),
           amount: amt,
           kind: it.kind || 'charge',
           category: it.category || 'รายการใช้จ่ายทั่วไป',
@@ -2491,7 +2519,7 @@
             }
           }
           if (items.length) {
-            return { items, summary: summarizeScanItems(items), rawLines, fileType: 'json', isTransactionCsv: false, ...meta };
+            return { items, detectedCards, summary: summarizeScanItems(items), rawLines, fileType: 'json', isTransactionCsv: false, ...meta };
           }
         } catch {}
       }
@@ -2567,7 +2595,7 @@
           }
         }
         if (items.length) {
-          return { items, summary: summarizeScanItems(items), rawLines, fileType: 'csv', isTransactionCsv: hasTxCols && !hasAccountCols, ...meta };
+          return { items, detectedCards, summary: summarizeScanItems(items), rawLines, fileType: 'csv', isTransactionCsv: hasTxCols && !hasAccountCols, ...meta };
         }
       }
 
@@ -2577,30 +2605,83 @@
       const DATE_TOKEN = `(?:\\d{1,2}[\\/\\-.]\\d{1,2}(?:[\\/\\-.]\\d{2,4})?|\\d{4}[\\/\\-.]\\d{1,2}[\\/\\-.]\\d{1,2}|\\d{1,2}\\s+${TH_MON}(?:\\s*\\d{2,4})?|\\d{1,2}\\s+${EN_MON}(?:\\s*\\d{2,4})?|${EN_MON}\\s+\\d{1,2}(?:,?\\s*\\d{2,4})?)`;
       const DATE_START_RE = new RegExp(`^(${DATE_TOKEN})\\s+(?:(${DATE_TOKEN})\\s+)?(.+)$`, 'i');
       const END_AMT_RE = /(?:฿|THB|บาท)?\s*(-?\d{1,3}(?:,\d{3})*(?:\.\d{2})|-?\d{1,3}(?:,\d{3})+)\s*(CR|DR|-|บาท|THB|฿)?\s*$/i;
+      const MASKED_CARD_RE = /(?:(?:\d{4}|X{2,4}|\*{2,4})[\s\-]+){1,3}(?:X{2,4}|\*{2,4})[\s\-]+(\d{4})\b/i;
+      const NON_TX_SUMMARY_RE = /\b(?:TOTAL\s*CREDIT\s*LINE|CREDIT\s*LINE|CREDIT\s*LIMIT|AVAILABLE\s*CREDIT|AVAILABLE\s*BALANCE|CASH\s*ADVANCE\s*LIMIT|SUB\s*TOTAL|SUBTOTAL|GRAND\s*TOTAL|TOTAL\s*(?:NEW\s*)?BALANCE|NEW\s*BALANCE|STATEMENT\s*BALANCE|PREVIOUS\s*BALANCE|OPENING\s*BALANCE|CLOSING\s*BALANCE|ENDING\s*BALANCE|CURRENT\s*BALANCE|BROUGHT\s*FORWARD|CARRIED\s*FORWARD|TOTAL\s*AMOUNT\s*DUE|TOTAL\s*MINIMUM|MINIMUM\s*(?:PAYMENT|DUE)|TOTAL\s*PURCHASES|TOTAL\s*CHARGES|TOTAL\s*PAYMENTS?|TOTAL\s*CREDITS?|TOTAL\s*DEBITS?|TOTAL\s*INTEREST|TOTAL\s*FEES?|TOTAL\s*INSTALLMENT|INSTALLMENT\s*BALANCE|PRINCIPAL\s*BALANCE|UNBILLED|REWARD\s*POINTS?|POINTS?\s*BALANCE|POINTS?\s*SUMMARY|SUMMARY\s*OF\s*ACCOUNT)\b|(?:วงเงินรวม|วงเงินอนุมัติ|วงเงินบัตร|วงเงินคงเหลือ|วงเงินเบิกถอน|ยอดรวมย่อย|รวมทั้งสิ้น|ยอดรวมทั้งหมด|ยอดยกมา|ยอดค้างรอบก่อน|ยอดค้างชำระ(?:รวม|ทั้งหมด)?|ยอดเรียกเก็บ(?:รวม|ทั้งหมด)?|ยอดชำระเต็ม|ยอดชำระขั้นต่ำ|ชำระขั้นต่ำ|คะแนนสะสม|ยอดผ่อนคงเหลือ|รวมดอกเบี้ย)/i;
       const SUMMARY_LABEL_RULES = [
-        { re: /(?:ยอดค้างชำระ(?:รวม|ทั้งหมด)?|ยอดเรียกเก็บ(?:รวม|ทั้งหมด)?|ยอดชำระเต็มจำนวน|total\s*(?:new\s*)?balance|new\s*balance|statement\s*balance|total\s*amount\s*due)/i, label: 'ยอดค้างชำระรวม / ยอดเรียกเก็บ' },
-        { re: /(?:ยอดชำระขั้นต่ำ|ชำระขั้นต่ำ|ขั้นต่ำ|minimum\s*(?:payment|due))/i, label: 'ยอดชำระขั้นต่ำ' },
-        { re: /(?:ยอดยกมา|ยอดค้างรอบก่อน|previous\s*balance|beginning\s*balance)/i, label: 'ยอดยกมา (รอบก่อน)' },
-        { re: /(?:ยอดใช้จ่าย(?:รอบนี้|ใหม่)?|รายการใช้จ่ายรวม|new\s*charges|purchases|total\s*spending)/i, label: 'ยอดใช้จ่ายรอบนี้' },
-        { re: /(?:ยอดชำระแล้ว|ยอดชำระรอบก่อน|payments?\s*(?:received|&?\s*credits?)|thank\s*you)/i, label: 'ยอดชำระเงิน / เครดิตคืน', isPayment: true },
-        { re: /(?:ดอกเบี้ย(?:และค่าธรรมเนียม)?|interest\s*charge|finance\s*charge)/i, label: 'ดอกเบี้ย / ค่าธรรมเนียม', isInterest: true },
-        { re: /(?:วงเงินอนุมัติ|วงเงินบัตร|credit\s*limit)/i, label: 'วงเงินอนุมัติ' },
-        { re: /(?:วงเงินคงเหลือ|available\s*credit)/i, label: 'วงเงินคงเหลือ' },
+        { re: /(?:total\s*credit\s*line|credit\s*line|credit\s*limit|วงเงินรวม|วงเงินอนุมัติ|วงเงินบัตร)/i, label: 'วงเงินอนุมัติรวม (Credit Line)' },
+        { re: /(?:available\s*credit|available\s*balance|วงเงินคงเหลือ)/i, label: 'วงเงินคงเหลือ' },
+        { re: /(?:sub\s*total|subtotal|ยอดรวมย่อย)/i, label: 'ยอดรวมย่อย (Sub Total)' },
+        { re: /(?:total\s*(?:new\s*)?balance|new\s*balance|statement\s*balance|total\s*amount\s*due|ยอดค้างชำระ(?:รวม|ทั้งหมด)?|ยอดเรียกเก็บ(?:รวม|ทั้งหมด)?|ยอดชำระเต็ม(?:จำนวน)?)/i, label: 'ยอดค้างชำระรวม / ยอดเรียกเก็บ' },
+        { re: /(?:total\s*minimum|minimum\s*(?:payment|due)|ยอดชำระขั้นต่ำ|ชำระขั้นต่ำ|ขั้นต่ำ)/i, label: 'ยอดชำระขั้นต่ำ' },
+        { re: /(?:previous\s*balance|opening\s*balance|brought\s*forward|ยอดยกมา|ยอดค้างรอบก่อน)/i, label: 'ยอดยกมา (รอบก่อน)' },
+        { re: /(?:new\s*charges|total\s*purchases|total\s*charges|total\s*spending|ยอดใช้จ่าย(?:รอบนี้|ใหม่)?|รายการใช้จ่ายรวม)/i, label: 'ยอดใช้จ่ายรอบนี้' },
+        { re: /(?:total\s*payments?|payments?\s*(?:received|&?\s*credits?)|ยอดชำระแล้ว|ยอดชำระรอบก่อน)/i, label: 'ยอดชำระเงินรวม (สรุป)', isSummaryOnly: true },
+        { re: /(?:total\s*interest|total\s*fees?|รวมดอกเบี้ย)/i, label: 'รวมดอกเบี้ย/ค่าธรรมเนียม (สรุป)', isSummaryOnly: true },
       ];
-      const NOISE_LINE_RE = /^(?:page\s*\d+|หน้า\s*\d+|tel\.?|call\s*center|โทร\.?\s*0|www\.|https?:|เลขที่บัญชี|เลขที่บัตร|card\s*no|account\s*no|tax\s*id|เลขประจำตัวผู้เสียภาษี|^\d{4}[\s-*xX]+\d{4}$)/i;
+      const NOISE_LINE_RE = /^(?:page\s*\d+|หน้า\s*\d+|tel\.?|call\s*center|โทร\.?\s*0|www\.|https?:|เลขที่บัญชี|เลขที่บัตร|card\s*no|account\s*no|tax\s*id|เลขประจำตัวผู้เสียภาษี|\d{4}[\s-*xX]+\d{4}$)/i;
+      const docBankId = matchBankIdFromText(clean + ' ' + (filename || '')) || 'OTHER';
 
-      // Also expand single-line SMS/text separated by bullet/semicolon/pipe
-      const candidateLines = [];
-      for (const line of rawLines) {
-        if (rawLines.length <= 3 && /[•|;]/.test(line)) {
-          line.split(/[•|;]+/).map((s) => s.trim()).filter(Boolean).forEach((p) => candidateLines.push(p));
-        } else {
-          candidateLines.push(line);
+      // Pre-scan document for card product names associated with last 4 digits (e.g. "UOB KRISFLYER ... 7976")
+      const cardNameByLast4 = {};
+      for (const rl of rawLines) {
+        const cl = cleanStatementLine(rl);
+        const m4 = cl.match(MASKED_CARD_RE);
+        if (m4) {
+          const l4 = m4[1];
+          const prodM = cl.slice(0, m4.index || cl.length).match(/(UOB\s+[A-Z0-9 ]{2,26}|KTC\s+[A-Z0-9 ]{2,26}|SCB\s+[A-Z0-9 ]{2,26}|CARDX\s+[A-Z0-9 ]{2,26}|KBANK\s+[A-Z0-9 ]{2,26}|TTB\s+[A-Z0-9 ]{2,26}|FIRST\s*CHOICE[A-Z0-9 ]{0,16}|KRUNGSRI\s+[A-Z0-9 ]{2,26}|CASH\s*PLUS)/i);
+          if (prodM && !cardNameByLast4[l4]) cardNameByLast4[l4] = prodM[1].replace(/[\s\-*X]+$/g, '').trim();
         }
       }
 
+      // Expand single-line SMS/text separated by bullet/semicolon/pipe
+      const candidateLines = [];
+      for (const line of rawLines) {
+        const cl = cleanStatementLine(line);
+        if (!cl) continue;
+        if (rawLines.length <= 3 && /[•|;]/.test(cl)) {
+          cl.split(/[•|;]+/).map((s) => s.trim()).filter(Boolean).forEach((p) => candidateLines.push(p));
+        } else {
+          candidateLines.push(cl);
+        }
+      }
+
+      let datedTxCount = 0;
+      const undatedCandidates = [];
+
       for (const line of candidateLines) {
         if (line.length < 4 || NOISE_LINE_RE.test(line)) continue;
+
+        // 0. Masked card summary row (e.g., "XX XXXX 8164  55,386.72  6,449.xx")
+        const cardM = line.match(MASKED_CARD_RE);
+        if (cardM && !DATE_START_RE.test(line)) {
+          const last4 = cardM[1];
+          const afterCard = line.slice((cardM.index || 0) + cardM[0].length);
+          const amts = [...afterCard.matchAll(/(\d{1,3}(?:,\d{3})*(?:\.\d{2})|\d{1,3}(?:,\d{3})+)/g)]
+            .map((m) => Number(m[1].replace(/,/g, '')))
+            .filter((n) => !isNaN(n) && n >= 1 && n < 50000000);
+          if (amts.length >= 1) {
+            const bal = amts[0];
+            const minP = amts.length >= 2 && amts[1] > 0 && amts[1] <= bal ? amts[1] : 0;
+            const bankShort = docBankId !== 'OTHER' ? getBank(docBankId).short : '';
+            const cardLabel = cardNameByLast4[last4]
+              ? `${cardNameByLast4[last4]} (•••• ${last4})`
+              : `${bankShort ? bankShort + ' ' : ''}บัตรลงท้าย ${last4}`;
+            if (!detectedCards.some((c) => c.last4 === last4)) {
+              detectedCards.push({ last4, name: cardLabel, balance: bal, minPayment: minP, bankId: docBankId });
+            }
+            pushItem({
+              date: 'รายบัตร',
+              description: cardLabel,
+              amount: bal,
+              kind: 'account',
+              category: 'สรุปยอดรายบัตร',
+              isCredit: false,
+              metaText: minP > 0 ? `ขั้นต่ำ ${fmtBahtExact(minP)}` : '',
+              rawLine: line,
+            });
+            continue;
+          }
+        }
 
         // A. Dated transaction row
         const dMatch = line.match(DATE_START_RE);
@@ -2612,79 +2693,105 @@
             const rawNumStr = aMatch[1].replace(/,/g, '');
             const suffix = (aMatch[2] || '').toUpperCase();
             const val = Number(rawNumStr);
-            const desc = rest.slice(0, aMatch.index).replace(/[฿\-–—|:]+$/, '').replace(/\s{2,}/g, ' ').trim();
+            const desc = cleanStatementLine(rest.slice(0, aMatch.index).replace(/[฿\-–—|:]+$/, '').replace(/\s{2,}/g, ' ').trim());
             if (!isNaN(val) && Math.abs(val) > 0 && Math.abs(val) < 50000000 && desc.length >= 2 && /[A-Za-zก-๙]/.test(desc)) {
-              const isCr = val < 0 || suffix === 'CR' || suffix === '-';
-              const cls = classifyStatementItem(desc, isCr);
-              pushItem({
-                date: txDate,
-                description: desc,
-                amount: Math.abs(val),
-                kind: cls.kind,
-                category: cls.category,
-                isCredit: cls.isCredit,
-                rawLine: line,
-              });
+              if (NON_TX_SUMMARY_RE.test(desc)) {
+                pushItem({ date: 'สรุปยอด', description: desc, amount: Math.abs(val), kind: 'summary', category: 'สรุปยอดใบแจ้งหนี้', isCredit: false, rawLine: line });
+              } else {
+                const isCr = val < 0 || suffix === 'CR' || suffix === '-';
+                const cls = classifyStatementItem(desc, isCr);
+                pushItem({
+                  date: txDate,
+                  description: desc,
+                  amount: Math.abs(val),
+                  kind: cls.kind,
+                  category: cls.category,
+                  isCredit: cls.isCredit,
+                  rawLine: line,
+                });
+                datedTxCount++;
+              }
               continue;
             }
           }
         }
 
-        // B. Labeled summary / fee / payment lines (supports multiple summary labels on a single SMS line too)
-        let matchedSummary = false;
-        for (const rule of SUMMARY_LABEL_RULES) {
-          const nearRe = new RegExp(`(?:${rule.re.source})[^\\d\\n]{0,24}(-?\\d{1,3}(?:,\\d{3})+(?:\\.\\d{2})?|-?\\d+(?:\\.\\d{2})?)`, 'i');
-          const nearM = line.match(nearRe);
-          if (nearM) {
-            const val = Number(nearM[1].replace(/,/g, ''));
-            if (!isNaN(val) && Math.abs(val) >= 1 && Math.abs(val) < 50000000) {
-              // Skip if this looks like an APR percentage (e.g. "ดอกเบี้ย 16%")
+        // B. Labeled summary / subtotal / credit limit lines (supports BOTH multi-field SMS AND long card-name PDF lines!)
+        if (NON_TX_SUMMARY_RE.test(line)) {
+          let matchedAny = false;
+          // Try extracting near-keyword amounts first (handles single-line SMS with 2+ labeled values)
+          for (const rule of SUMMARY_LABEL_RULES) {
+            const nearRe = new RegExp(`(?:${rule.re.source})[^\\d\\n]{0,42}(-?\\d{1,3}(?:,\\d{3})+(?:\\.\\d{2})?|-?\\d+(?:\\.\\d{2})?)`, 'i');
+            const nearM = line.match(nearRe);
+            if (nearM) {
+              const val = Number(nearM[1].replace(/,/g, ''));
               const afterStr = line.slice((nearM.index || 0) + nearM[0].length, (nearM.index || 0) + nearM[0].length + 4);
-              if (/^\s*%/.test(afterStr)) continue;
-              const isCr = rule.isPayment || val < 0 || /\bCR\b/i.test(nearM[0]);
-              pushItem({
-                date: 'สรุปยอด',
-                description: rule.label,
-                amount: Math.abs(val),
-                kind: rule.isInterest ? 'interest_fee' : (rule.isPayment ? 'payment' : 'summary'),
-                category: rule.isInterest ? 'ดอกเบี้ย / ค่าธรรมเนียม' : (rule.isPayment ? 'ชำระเงิน / เครดิตคืน' : 'สรุปยอดใบแจ้งหนี้'),
-                isCredit: isCr,
-                rawLine: line,
-              });
-              matchedSummary = true;
+              if (!isNaN(val) && Math.abs(val) >= 1 && Math.abs(val) < 50000000 && !/^\s*%/.test(afterStr)) {
+                const labelDetail = line.length <= 72 && !/ยอดค้างชำระ.*ขั้นต่ำ/.test(line)
+                  ? cleanStatementLine(line.replace(END_AMT_RE, '').trim()) || rule.label
+                  : rule.label;
+                pushItem({
+                  date: 'สรุปยอด',
+                  description: labelDetail,
+                  amount: Math.abs(val),
+                  kind: 'summary',
+                  category: 'สรุปยอดใบแจ้งหนี้',
+                  isCredit: false,
+                  rawLine: line,
+                });
+                matchedAny = true;
+              }
             }
           }
-        }
-        if (matchedSummary) continue;
-
-        // C. Undated itemized line with descriptive merchant/item + trailing currency amount (e.g. "1. ค่าดอกเบี้ย 1,250.00" or "SHOPEE THAILAND 890.00")
-        const endMatch = line.match(END_AMT_RE);
-        if (endMatch) {
-          const rawNumStr = endMatch[1].replace(/,/g, '');
-          const suffix = (endMatch[2] || '').toUpperCase();
-          const val = Number(rawNumStr);
-          const hasDecimalOrComma = /[,.]/.test(endMatch[1]);
-          const desc = line.slice(0, endMatch.index).replace(/^[\d.)\-•*\s]+/, '').replace(/[฿\-–—|:]+$/, '').trim();
-          if (
-            hasDecimalOrComma &&
-            !isNaN(val) && Math.abs(val) >= 1 && Math.abs(val) < 50000000 &&
-            desc.length >= 3 && desc.length <= 85 &&
-            /[A-Za-zก-๙]{2,}/.test(desc) &&
-            !/^(?:date|วันที่|statement|รอบบัญชี|page|หน้า|ref|เลขที่)/i.test(desc)
-          ) {
-            const isCr = val < 0 || suffix === 'CR' || suffix === '-';
-            const cls = classifyStatementItem(desc, isCr);
-            pushItem({
-              date: '',
-              description: desc,
-              amount: Math.abs(val),
-              kind: cls.kind,
-              category: cls.category,
-              isCredit: cls.isCredit,
-              rawLine: line,
-            });
+          // Fallback: if line has a summary keyword + trailing amount (e.g. "TOTAL BALANCE - UOB KRISFLYER WORLD ... 123,221.42")
+          if (!matchedAny) {
+            const endM = line.match(END_AMT_RE);
+            if (endM) {
+              const val = Number(endM[1].replace(/,/g, ''));
+              const desc = cleanStatementLine(line.slice(0, endM.index).trim());
+              if (!isNaN(val) && Math.abs(val) >= 1 && Math.abs(val) < 50000000 && desc.length >= 3) {
+                pushItem({ date: 'สรุปยอด', description: desc, amount: Math.abs(val), kind: 'summary', category: 'สรุปยอดใบแจ้งหนี้', isCredit: false, rawLine: line });
+              }
+            }
           }
+          continue;
         }
+
+        // Collect undated candidates for Pass C (only used if the document is NOT a rich dated e-Statement, or if clearly a merchant/fee line)
+        undatedCandidates.push(line);
+      }
+
+      // C. Undated itemized lines — strictly skipped for summary-like noise, and only included when document lacks dated rows (< 3) OR line is an explicit interest/fee/installment
+      for (const line of undatedCandidates) {
+        if (NON_TX_SUMMARY_RE.test(line) || MASKED_CARD_RE.test(line)) continue;
+        const endMatch = line.match(END_AMT_RE);
+        if (!endMatch) continue;
+        const rawNumStr = endMatch[1].replace(/,/g, '');
+        const suffix = (endMatch[2] || '').toUpperCase();
+        const val = Number(rawNumStr);
+        const hasDecimalOrComma = /[,.]/.test(endMatch[1]);
+        const desc = cleanStatementLine(line.slice(0, endMatch.index).replace(/^[\d.)\-•*\s]+/, '').replace(/[฿\-–—|:]+$/, '').trim());
+        if (
+          !hasDecimalOrComma ||
+          isNaN(val) || Math.abs(val) < 1 || Math.abs(val) >= 50000000 ||
+          desc.length < 3 || desc.length > 85 ||
+          !/[A-Za-zก-๙]{2,}/.test(desc) ||
+          /^(?:date|วันที่|statement|รอบบัญชี|page|หน้า|ref|เลขที่|card|account|points?|คะแนน|baht|thb)/i.test(desc) ||
+          /\d{1,3}(?:,\d{3})+\.\d{2}/.test(desc) // skip multi-column table summary rows with multiple amounts in description
+        ) continue;
+        const isCr = val < 0 || suffix === 'CR' || suffix === '-';
+        const cls = classifyStatementItem(desc, isCr);
+        // On real dated multi-page bank PDFs (datedTxCount >= 3), ignore random undated table fragments except explicit interest/fee/installment rows
+        if (datedTxCount >= 3 && cls.kind === 'charge' && cls.category === 'รายการใช้จ่ายทั่วไป') continue;
+        pushItem({
+          date: '',
+          description: desc,
+          amount: Math.abs(val),
+          kind: cls.kind,
+          category: cls.category,
+          isCredit: cls.isCredit,
+          rawLine: line,
+        });
       }
 
       // D. Inline SMS / single-paragraph fallback: extract multiple tagged fields from one paragraph
@@ -2693,7 +2800,7 @@
           { re: /(?:ยอดค้างชำระ|ยอดเรียกเก็บ|ยอดชำระเต็ม|total\s*balance|new\s*balance|amount\s*due|จำนวนเงิน)[^\d]{0,20}(\d[\d,]*(?:\.\d{2})?)/i, label: 'ยอดค้างชำระ / ยอดเรียกเก็บ', kind: 'summary', cat: 'สรุปยอดใบแจ้งหนี้' },
           { re: /(?:ขั้นต่ำ|minimum(?:\s*payment)?)[^\d]{0,20}(\d[\d,]*(?:\.\d{2})?)/i, label: 'ยอดชำระขั้นต่ำ', kind: 'summary', cat: 'สรุปยอดใบแจ้งหนี้' },
           { re: /(?:ดอกเบี้ย|interest)[^\d%]{0,16}(\d[\d,]*(?:\.\d{2})?)\s*(?:บาท|THB|฿)/i, label: 'ดอกเบี้ยรอบนี้', kind: 'interest_fee', cat: 'ดอกเบี้ย / ค่าธรรมเนียม' },
-          { re: /(?:วงเงินอนุมัติ|credit\s*limit)[^\d]{0,20}(\d[\d,]*(?:\.\d{2})?)/i, label: 'วงเงินอนุมัติ', kind: 'summary', cat: 'สรุปยอดใบแจ้งหนี้' },
+          { re: /(?:วงเงินอนุมัติ|credit\s*limit|credit\s*line)[^\d]{0,20}(\d[\d,]*(?:\.\d{2})?)/i, label: 'วงเงินอนุมัติ', kind: 'summary', cat: 'สรุปยอดใบแจ้งหนี้' },
           { re: /(?:ชำระแล้ว|ยอดชำระ|payment)[^\d]{0,20}(\d[\d,]*(?:\.\d{2})?)/i, label: 'ยอดชำระเงิน', kind: 'payment', cat: 'ชำระเงิน / เครดิตคืน', isCredit: true },
         ];
         for (const r of inlineRules) {
@@ -2707,12 +2814,43 @@
         }
       }
 
-      return { items, summary: summarizeScanItems(items), rawLines, fileType: meta.fileType || 'text', isTransactionCsv: false, ...meta };
+      // Put real transactions first, summary & per-card account rows after (so #1, #2, #3 are actual spending/payments!)
+      const kindOrder = { charge: 1, installment: 2, interest_fee: 3, payment: 4, account: 5, summary: 6 };
+      items.sort((a, b) => (kindOrder[a.kind] || 9) - (kindOrder[b.kind] || 9));
+
+      return { items, detectedCards, summary: summarizeScanItems(items), rawLines, fileType: meta.fileType || 'text', isTransactionCsv: false, ...meta };
     }
 
     function parseUploadedStatementText(text, filename, scanReport = null) {
       const clean = String(text || '');
       const matchBankId = matchBankIdFromText;
+
+      // 0. If multi-card statement rows were detected (e.g., UOB combined statement with 3 cards: 8164, 9575, 7976)
+      if (scanReport && Array.isArray(scanReport.detectedCards) && scanReport.detectedCards.length >= 1) {
+        const limitMatch = clean.match(/(?:วงเงินรวม|วงเงินอนุมัติ|วงเงินบัตร|total\s*credit\s*line|credit\s*line|credit\s*limit)[^\d\n]{0,42}(\d[\d,]*(?:\.\d{2})?)/i);
+        const sharedLimit = limitMatch ? Number(limitMatch[1].replace(/,/g, '')) : 0;
+        const taggedPctMatch = clean.match(/(?:อัตราดอกเบี้ย|ดอกเบี้ย|interest\s*rate|apr)[^\d\n]{0,16}(\d{1,2}(?:\.\d{1,2})?)\s*%/i);
+        const allPctVals = [...clean.matchAll(/(\d{1,2}(?:\.\d{1,2})?)\s*%/g)].map((m) => Number(m[1])).filter((n) => n >= 1 && n <= 36);
+        const aprVal = taggedPctMatch ? Number(taggedPctMatch[1]) : (allPctVals.length ? allPctVals[0] : 16);
+        const dueMatch = clean.match(/(?:ครบกำหนด(?:ชำระ)?|due\s*date|payment\s*due\s*date|วันครบกำหนด)[^\d\n]{0,24}(\d{1,2})/i);
+        const dueDay = dueMatch ? clamp(Number(dueMatch[1]), 1, 31) : 15;
+        return scanReport.detectedCards.map((c) => {
+          const isCash = /cash\s*plus|กดเงินสด|cash\s*card/i.test(c.name);
+          const apr = isCash ? 25 : clamp(aprVal || 16, 1, 36);
+          return {
+            name: c.name,
+            bankId: c.bankId || matchBankId(clean + ' ' + (filename || '')) || 'OTHER',
+            type: isCash ? 'cash_card' : 'credit_card',
+            balance: Math.round(c.balance),
+            apr,
+            minPayment: c.minPayment > 0 ? Math.round(c.minPayment) : Math.max(300, Math.round(c.balance * (isCash ? 0.03 : 0.08))),
+            dueDay,
+            creditLimit: sharedLimit >= c.balance ? Math.round(sharedLimit) : Math.round(c.balance * 1.25),
+            source: 'ocr',
+            unparsed: !(c.balance > 0),
+          };
+        });
+      }
 
       // 1. Try JSON backup or array of accounts
       if ((filename || '').toLowerCase().endsWith('.json')) {
@@ -3086,7 +3224,8 @@
     function renderScannedItemsReportHtml(report, filterKind = 'all', showRaw = false, searchQuery = '') {
       if (!report) return '';
       const allItems = report.items || [];
-      const sum = report.summary || summarizeScanItems(allItems);
+      const sum = summarizeScanItems(allItems);
+      const detectedCards = report.detectedCards || [];
       const rawLines = report.rawLines || [];
       const sq = String(searchQuery || '').trim().toLowerCase();
       const filterMatch = (it) => {
@@ -3102,7 +3241,7 @@
       };
       const filtered = allItems.filter(filterMatch);
       const topCharges = allItems
-        .filter((it) => it.kind === 'charge' || it.kind === 'installment' || it.kind === 'interest_fee')
+        .filter((it) => it.kind === 'charge' || it.kind === 'installment')
         .sort((a, b) => b.amount - a.amount)
         .slice(0, 3);
       const methodLabel = report.method === 'batch'
@@ -3154,6 +3293,24 @@
               ` : ''}
             </div>
           </div>
+
+          ${detectedCards.length > 0 ? `
+            <div class="p-3 rounded-xl space-y-2 text-xs" style="background:var(--surface);border:1px solid var(--gold)">
+              <div class="font-bold flex items-center justify-between gap-2">
+                <span style="color:var(--gold)">💳 ตรวจพบบัตรในใบแจ้งยอดนี้ (${detectedCards.length} บัตร)</span>
+                <span style="color:var(--ink-muted)">รวม ${fmtBahtExact(detectedCards.reduce((s, c) => s + (Number(c.balance) || 0), 0))}</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                ${detectedCards.map((c) => `
+                  <div class="soft-well p-2.5">
+                    <div class="font-bold truncate">${esc(c.name)}</div>
+                    <div class="font-bold text-sm mt-0.5 amt">${fmtBahtExact(c.balance)}</div>
+                    ${c.minPayment > 0 ? `<div class="text-[11px]" style="color:var(--ink-muted)">ขั้นต่ำ ${fmtBahtExact(c.minPayment)}</div>` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
 
           ${allItems.length > 0 ? `
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
@@ -3224,7 +3381,7 @@
                       ${it.metaText ? `<div class="text-[11px] mt-0.5" style="color:var(--ink-muted)">${esc(it.metaText)}</div>` : ''}
                     </div>
                     <div class="text-right shrink-0 font-bold tabular-nums" style="color:${it.isCredit ? 'var(--sage)' : it.kind === 'interest_fee' ? 'var(--terracotta)' : 'var(--ink)'}">
-                      ${it.isCredit ? '-' : ''}${fmtBaht(it.amount)}
+                      ${it.isCredit ? '-' : ''}${fmtBahtExact(it.amount)}
                     </div>
                   </div>
                 `).join('') : `<div class="p-4 text-center text-xs" style="color:var(--ink-muted)">ไม่พบรายการที่ตรงกับคำค้นหา "${esc(searchQuery)}"</div>`}
@@ -3828,14 +3985,16 @@
         if (ocrConfirm) ocrConfirm.onclick = () => {
           const valid = extractedItems.filter((it) => Number(it.balance) > 0);
           if (!valid.length) { showToast('กรุณากรอกยอดค้างจริงมากกว่า ฿0 ก่อนนำเข้า', 'warning'); return; }
+          const savedItems = scanReport ? (scanReport.items || []).slice(0, 500) : [];
           const compactReport = scanReport ? {
             fileName: scanReport.fileName || '',
             fileType: scanReport.fileType || 'text',
             method: scanReport.method || '',
             pageCount: scanReport.pageCount || 1,
-            items: (scanReport.items || []).slice(0, 100),
-            summary: scanReport.summary || summarizeScanItems(scanReport.items || []),
-            rawLines: (scanReport.rawLines || []).slice(0, 80),
+            detectedCards: scanReport.detectedCards || [],
+            items: savedItems,
+            summary: summarizeScanItems(savedItems),
+            rawLines: (scanReport.rawLines || []).slice(0, 120),
           } : null;
           for (const it of valid) {
             const acc = {

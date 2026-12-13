@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DEBT OS — Personal AI Debt Copilot &amp; Open Data</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="apple-touch-icon" href="./favicon.svg" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#261F18" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DEBT OS" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -397,6 +403,8 @@
     }
     @keyframes riseIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
     .rise-in { animation: riseIn 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+    @keyframes pinShake { 0%,100% { transform: translateX(0); } 20%,60% { transform: translateX(-8px); } 40%,80% { transform: translateX(8px); } }
+    .pin-shake { animation: pinShake 0.36s ease; }
     @keyframes scanSweep { 0% { transform: translateX(-100%); } 100% { transform: translateX(200%); } }
     .scan-bar { animation: scanSweep 0.9s ease-in-out infinite; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -433,6 +441,9 @@
         <button id="btn-privacy" class="btn-silk p-2 text-xs" title="ซ่อน/แสดงยอดเงิน">
           <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
         </button>
+        <button id="btn-pin-lock" class="btn-silk p-2 text-xs" title="ล็อกหน้าจอด้วยรหัส PIN 4 หลัก">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+        </button>
         <button id="btn-profile" class="btn-silk px-2.5 py-1.5 text-xs flex items-center gap-1.5" title="โปรไฟล์ส่วนตัว & สำรองข้อมูล">
           <span id="profile-avatar" class="w-5 h-5 rounded-full btn-espresso text-xs flex items-center justify-center font-bold">อ</span>
           <span id="profile-name-chip" class="hidden xl:inline max-w-[68px] truncate">คุณอีฟ</span>
@@ -462,8 +473,9 @@
     <button id="mob-quick-add" class="btn-silk px-3 py-1.5 text-xs whitespace-nowrap">+ เพิ่มหนี้</button>
   </div>
 
-  <!-- Modals & Toasts -->
+  <!-- Modals, PIN Lock & Toasts -->
   <div id="modal-root" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop"></div>
+  <div id="pin-lock-overlay" class="no-print fixed inset-0 z-[70] hidden items-center justify-center p-4 modal-backdrop"></div>
   <div id="toast-root" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
 
   <script>
@@ -577,6 +589,505 @@
       const unlocked = list.filter((m) => m.done).length;
       const next = list.find((m) => !m.done) || null;
       return { list, unlocked, total: list.length, next };
+    }
+
+    /* =========================================================================
+       1. PIN 4-DIGIT PRIVACY LOCK (Local-First)
+       ========================================================================= */
+    let pinUnlockedInSession = false;
+    function hashPin4(pin) {
+      const s = 'debt_os_pin_v2::' + String(pin || '');
+      let h = 2166136261;
+      for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+      return 'p_' + (h >>> 0).toString(16);
+    }
+    function getStoredPinHash() {
+      return (state.security && state.security.pinHash) || '';
+    }
+    function openPinLockScreen() {
+      const hash = getStoredPinHash();
+      if (!hash) return;
+      pinUnlockedInSession = false;
+      const root = document.getElementById('pin-lock-overlay');
+      if (!root) return;
+      let entered = '';
+      let errMsg = '';
+      const renderPad = (shake = false) => {
+        root.classList.remove('hidden');
+        root.classList.add('flex');
+        root.innerHTML = `
+          <div class="panel w-full max-w-xs p-6 text-center space-y-5 ${shake ? 'pin-shake' : ''}">
+            <div class="space-y-1.5">
+              <div class="w-11 h-11 mx-auto rounded-full btn-espresso flex items-center justify-center text-base">🔒</div>
+              <div class="text-sm font-bold font-editorial tracking-[0.12em] uppercase">DEBT OS</div>
+              <div class="text-xs" style="color:var(--ink-muted)">กรอกรหัส PIN 4 หลักเพื่อปลดล็อกพอร์ตของ${esc((state.profile && state.profile.nickname) || 'คุณ')}</div>
+            </div>
+            <div class="flex items-center justify-center gap-3 py-1">
+              ${[0, 1, 2, 3].map((i) => `<span class="w-3.5 h-3.5 rounded-full transition-all" style="background:${i < entered.length ? 'var(--gold)' : 'var(--track)'}; transform:scale(${i < entered.length ? '1.15' : '1'})"></span>`).join('')}
+            </div>
+            ${errMsg ? `<div class="text-xs font-semibold" style="color:var(--terracotta)">${esc(errMsg)}</div>` : '<div class="h-4"></div>'}
+            <div class="grid grid-cols-3 gap-2.5 max-w-[220px] mx-auto">
+              ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => `<button type="button" data-pin-k="${d}" class="btn-silk h-12 text-base font-bold">${d}</button>`).join('')}
+              <button type="button" id="pin-clear" class="btn-silk h-12 text-xs">ล้าง</button>
+              <button type="button" data-pin-k="0" class="btn-silk h-12 text-base font-bold">0</button>
+              <button type="button" id="pin-back" class="btn-silk h-12 text-sm">⌫</button>
+            </div>
+          </div>
+        `;
+        const pushDigit = (d) => {
+          if (entered.length >= 4) return;
+          entered += String(d);
+          errMsg = '';
+          if (entered.length === 4) {
+            if (hashPin4(entered) === hash) {
+              pinUnlockedInSession = true;
+              root.classList.add('hidden');
+              root.classList.remove('flex');
+              root.innerHTML = '';
+              document.removeEventListener('keydown', onKey);
+              showToast('ปลดล็อกหน้าจอเรียบร้อย');
+              return;
+            }
+            entered = '';
+            errMsg = 'รหัส PIN ไม่ถูกต้อง ลองใหม่อีกครั้ง';
+            renderPad(true);
+            return;
+          }
+          renderPad(false);
+        };
+        root.querySelectorAll('[data-pin-k]').forEach((b) => { b.onclick = () => pushDigit(b.dataset.pinK); });
+        const clr = document.getElementById('pin-clear'); if (clr) clr.onclick = () => { entered = ''; errMsg = ''; renderPad(false); };
+        const bk = document.getElementById('pin-back'); if (bk) bk.onclick = () => { entered = entered.slice(0, -1); errMsg = ''; renderPad(false); };
+      };
+      const onKey = (e) => {
+        if (root.classList.contains('hidden')) return;
+        if (/^[0-9]$/.test(e.key)) { e.preventDefault(); const b = root.querySelector(`[data-pin-k="${e.key}"]`); if (b) b.click(); }
+        else if (e.key === 'Backspace') { e.preventDefault(); const bk = document.getElementById('pin-back'); if (bk) bk.click(); }
+      };
+      document.addEventListener('keydown', onKey);
+      renderPad(false);
+    }
+
+    function openPinSetupModal() {
+      const hasPin = Boolean(getStoredPinHash());
+      openModal(`
+        <div class="panel w-full max-w-sm p-6 space-y-4">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full badge-gold">ความเป็นส่วนตัว · Local Lock</span>
+              <h2 class="text-base font-bold mt-1.5">${hasPin ? 'จัดการรหัส PIN 4 หลัก' : 'ตั้งรหัส PIN 4 หลักกันคนแอบดู'}</h2>
+            </div>
+            <button id="m-x" class="text-lg cursor-pointer px-1" style="color:var(--ink-muted)">×</button>
+          </div>
+          <p class="text-xs leading-relaxed" style="color:var(--ink-muted)">รหัส PIN เก็บแบบแฮชเฉพาะบนเครื่องของคุณ (Local-First) และจะล็อกหน้าจออัตโนมัติเมื่อเปิดแอพใหม่หรือกดปุ่ม 🔒 ด้านบน</p>
+          <form id="pin-setup-form" class="space-y-3 text-sm">
+            <div>
+              <label class="block text-xs mb-1" style="color:var(--ink-muted)">${hasPin ? 'รหัส PIN ใหม่ (ตัวเลข 4 หลัก)' : 'ตั้งรหัส PIN (ตัวเลข 4 หลัก)'}</label>
+              <input id="pin-new-1" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="••••" required class="lux-input text-center text-lg tracking-[0.5em] font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs mb-1" style="color:var(--ink-muted)">ยืนยันรหัส PIN อีกครั้ง</label>
+              <input id="pin-new-2" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="••••" required class="lux-input text-center text-lg tracking-[0.5em] font-bold" />
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 hairline-t">
+              ${hasPin ? `<button type="button" id="pin-disable-btn" class="text-xs font-semibold cursor-pointer" style="color:var(--terracotta)">ปิดการใช้ PIN</button>` : '<span></span>'}
+              <div class="flex gap-2">
+                ${hasPin ? `<button type="button" id="pin-lock-now" class="btn-silk px-3 py-1.5 text-xs">🔒 ล็อกเลย</button>` : ''}
+                <button type="submit" class="btn-espresso px-4 py-1.5 text-xs">${hasPin ? 'เปลี่ยน PIN' : 'เปิดใช้ PIN'}</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      `);
+      document.getElementById('m-x').onclick = closeModal;
+      const disBtn = document.getElementById('pin-disable-btn');
+      if (disBtn) disBtn.onclick = () => {
+        state.security = { ...(state.security || {}), pinHash: '' };
+        saveState(); closeModal(); showToast('ปิดรหัสล็อก PIN เรียบร้อยแล้ว', 'warning'); render();
+      };
+      const lockNowBtn = document.getElementById('pin-lock-now');
+      if (lockNowBtn) lockNowBtn.onclick = () => { closeModal(); openPinLockScreen(); };
+      document.getElementById('pin-setup-form').onsubmit = (e) => {
+        e.preventDefault();
+        const p1 = (document.getElementById('pin-new-1').value || '').trim();
+        const p2 = (document.getElementById('pin-new-2').value || '').trim();
+        if (!/^\d{4}$/.test(p1)) { showToast('กรุณากรอกตัวเลข 4 หลักเท่านั้น', 'warning'); return; }
+        if (p1 !== p2) { showToast('รหัส PIN ทั้ง 2 ช่องไม่ตรงกัน', 'warning'); return; }
+        state.security = { ...(state.security || {}), pinHash: hashPin4(p1) };
+        pinUnlockedInSession = true;
+        saveState(); closeModal(); showToast('ตั้งรหัส PIN 4 หลักเรียบร้อย! กดปุ่ม 🔒 ด้านบนเพื่อล็อกได้ตลอดเวลา'); render();
+      };
+    }
+
+    /* =========================================================================
+       2. STATEMENT ANALYTICS HUB (Cross-Bill Spending, Subscriptions & AI Leaks)
+       ========================================================================= */
+    function getAllScannedAnalytics() {
+      const allItems = [];
+      const seen = new Set();
+      let billCount = 0;
+      for (const acc of (state.accounts || [])) {
+        if (!acc.scannedReport || !Array.isArray(acc.scannedReport.items) || !acc.scannedReport.items.length) continue;
+        billCount++;
+        for (const it of acc.scannedReport.items) {
+          const key = `${acc.id}|${it.date || ''}|${(it.description || '').toLowerCase()}|${Number(it.amount || 0).toFixed(2)}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          allItems.push({ ...it, accountId: acc.id, accountName: acc.name, bankId: acc.bankId });
+        }
+      }
+      const spendItems = allItems.filter((it) => it.kind === 'charge' || it.kind === 'installment' || it.kind === 'interest_fee');
+      const totalSpend = spendItems.reduce((s, it) => s + (Number(it.amount) || 0), 0);
+      const interestTotal = allItems.filter((it) => it.kind === 'interest_fee').reduce((s, it) => s + (Number(it.amount) || 0), 0);
+      const installmentItems = allItems.filter((it) => it.kind === 'installment');
+      const installmentTotal = installmentItems.reduce((s, it) => s + (Number(it.amount) || 0), 0);
+
+      const catMap = {};
+      const palette = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)'];
+      for (const it of spendItems) {
+        const c = it.category || 'รายการใช้จ่ายทั่วไป';
+        if (!catMap[c]) catMap[c] = { category: c, total: 0, count: 0 };
+        catMap[c].total += Number(it.amount) || 0;
+        catMap[c].count++;
+      }
+      const categories = Object.values(catMap)
+        .sort((a, b) => b.total - a.total)
+        .map((c, i) => ({ ...c, pct: totalSpend > 0 ? (c.total / totalSpend) * 100 : 0, color: palette[i % palette.length] }));
+
+      // Detect recurring subscriptions & repeat merchants
+      const merchantFreq = {};
+      for (const it of spendItems) {
+        const norm = String(it.description || '').toUpperCase().replace(/[^A-Z0-9ก-๙ ]/g, '').trim().slice(0, 24);
+        if (!norm) continue;
+        if (!merchantFreq[norm]) merchantFreq[norm] = { name: it.description, count: 0, total: 0, kind: it.kind, category: it.category };
+        merchantFreq[norm].count++;
+        merchantFreq[norm].total += Number(it.amount) || 0;
+      }
+      const subRe = /(NETFLIX|SPOTIFY|YOUTUBE|GOOGLE|APPLE|ICLOUD|OPENAI|CHATGPT|CLAUDE|ADOBE|MICROSOFT|AIS|TRUE|DTAC|3BB|INSURANCE|AIA|FWD|ALLIANZ|FITNESS|GYM|ประกัน|สมาชิก|รายเดือน)/i;
+      const recurringItems = spendItems.filter((it) => {
+        const norm = String(it.description || '').toUpperCase().replace(/[^A-Z0-9ก-๙ ]/g, '').trim().slice(0, 24);
+        return it.kind === 'installment' || subRe.test(it.description || '') || (merchantFreq[norm] && merchantFreq[norm].count >= 2);
+      });
+      const discretionaryCats = new Set(['ช้อปปิ้ง / ค้าปลีก', 'อาหาร / เครื่องดื่ม', 'รายการใช้จ่ายทั่วไป']);
+      const discretionaryTotal = categories.filter((c) => discretionaryCats.has(c.category)).reduce((s, c) => s + c.total, 0);
+      const cut30Monthly = Math.round((discretionaryTotal > 0 ? discretionaryTotal : totalSpend) * 0.30);
+
+      return {
+        billCount, allItems, spendItems, totalSpend, interestTotal,
+        installmentItems, installmentTotal, categories, recurringItems,
+        discretionaryTotal, cut30Monthly,
+      };
+    }
+
+    function renderStatementAnalyticsHubHtml(metrics) {
+      const an = getAllScannedAnalytics();
+      if (an.billCount === 0) {
+        return `
+          <section class="panel p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full badge-gold">Statement Analytics Hub</span>
+                <span class="text-xs" style="color:var(--ink-muted)">ปลดล็อกเมื่อสแกนไฟล์</span>
+              </div>
+              <h2 class="text-base font-bold tracking-tight">คลังวิเคราะห์รายจ่ายจากทุกบิลที่สแกน</h2>
+              <p class="text-xs leading-relaxed" style="color:var(--ink-muted)">อัปโหลด PDF / รูปบิล / CSV แล้วนำเข้าพอร์ต — ระบบจะรวมรายการทุกใบมาทำกราฟแยกหมวด, จับค่าสมาชิกรายเดือน/ผ่อน 0%, และให้โค้ช AI ชี้จุดลดรายจ่ายอัตโนมัติ</p>
+            </div>
+            <button id="btn-hub-scan" class="btn-gold-fill px-4 py-2 text-xs shrink-0">📷 สแกนบิลใบแรก →</button>
+          </section>
+        `;
+      }
+      const simTrim = an.cut30Monthly >= 300
+        ? simulatePayoff(state.accounts, state.payoffPlan.strategy, metrics.debtBudget + an.cut30Monthly, state.payoffPlan.bonusAmount, state.payoffPlan.bonusMonth)
+        : metrics.activeSim;
+      const trimMonths = Math.max(0, metrics.activeSim.months - simTrim.months);
+      const trimInt = Math.max(0, metrics.activeSim.totalInterest - simTrim.totalInterest);
+
+      const r = 56, C = 2 * Math.PI * r;
+      let accLen = 0;
+      const segs = an.categories.slice(0, 6).map((c) => {
+        const len = an.totalSpend > 0 ? (c.total / an.totalSpend) * C : 0;
+        const el = `<circle cx="72" cy="72" r="${r}" fill="none" stroke="${c.color}" stroke-width="12" stroke-dasharray="${len.toFixed(1)} ${(C - len).toFixed(1)}" stroke-dashoffset="${(-accLen).toFixed(1)}" transform="rotate(-90 72 72)" />`;
+        accLen += len;
+        return el;
+      }).join('');
+
+      return `
+        <section class="panel p-6 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full badge-gold">Statement Analytics Hub · ${an.billCount} บิล (${an.allItems.length} รายการ)</span>
+              <h2 class="text-base font-bold tracking-tight mt-1.5">วิเคราะห์รายจ่ายจริง &amp; จุดรั่วไหลจากบิลที่สแกน</h2>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="btn-hub-ask-ai" class="btn-espresso px-3.5 py-1.5 text-xs">✨ ให้โค้ช AI ชี้จุดลดรายจ่าย</button>
+              <button id="btn-hub-scan" class="btn-silk px-3 py-1.5 text-xs">+ สแกนบิลเพิ่ม</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+            <div class="lg:col-span-5 flex items-center gap-5">
+              <svg width="144" height="144" viewBox="0 0 144 144" class="shrink-0">
+                <circle cx="72" cy="72" r="${r}" fill="none" stroke="var(--track)" stroke-width="12" />
+                ${segs}
+                <text x="72" y="68" text-anchor="middle" fill="var(--ink-muted)" font-size="10">รายจ่ายจากบิล</text>
+                <text x="72" y="86" text-anchor="middle" fill="var(--ink)" font-size="14" font-weight="700">${fmtBaht(an.totalSpend)}</text>
+              </svg>
+              <div class="flex-1 min-w-0 space-y-2 text-xs">
+                ${an.categories.slice(0, 5).map((c) => `
+                  <div class="space-y-0.5">
+                    <div class="flex justify-between gap-2">
+                      <span class="truncate flex items-center gap-1.5"><span class="w-2 h-2 rounded-full shrink-0" style="background:${c.color}"></span>${esc(c.category)}</span>
+                      <span class="font-bold shrink-0 amt">${fmtBaht(c.total)} (${Math.round(c.pct)}%)</span>
+                    </div>
+                    <div class="h-1 rounded-full overflow-hidden" style="background:var(--track)"><div style="width:${Math.max(4, Math.round(c.pct))}%; height:100%; background:${c.color};"></div></div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="lg:col-span-7 space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                <div class="soft-well p-3">
+                  <div style="color:var(--ink-muted)">ผ่อนชำระ / งวดที่พบ</div>
+                  <div class="text-sm font-bold mt-0.5">${an.installmentItems.length} รายการ · <span class="amt">${fmtBaht(an.installmentTotal)}</span></div>
+                </div>
+                <div class="soft-well p-3">
+                  <div style="color:var(--ink-muted)">ดอกเบี้ย/ค่าธรรมเนียมในบิล</div>
+                  <div class="text-sm font-bold mt-0.5 amt" style="color:${an.interestTotal > 0 ? 'var(--terracotta)' : 'var(--ink)'}">${fmtBaht(an.interestTotal)}</div>
+                </div>
+                <div class="soft-well p-3">
+                  <div style="color:var(--ink-muted)">รายการหักซ้ำ / สมาชิก</div>
+                  <div class="text-sm font-bold mt-0.5" style="color:var(--amber)">${an.recurringItems.length} รายการ</div>
+                </div>
+              </div>
+
+              ${an.cut30Monthly >= 300 ? `
+                <div class="soft-well p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs" style="border-color:var(--gold)">
+                  <div>
+                    <strong style="color:var(--gold)">💡 AI Insight:</strong> ถ้าลดรายจ่ายหมวดฟุ่มเฟือยลง 30% (<strong class="amt">+${fmtBaht(an.cut30Monthly)}/ด.</strong>) มาโปะหนี้ จะหมดหนี้เร็วขึ้น <strong>${trimMonths} เดือน</strong> และประหยัดดอกเพิ่ม <strong class="amt" style="color:var(--sage)">${fmtBaht(trimInt)}</strong>
+                  </div>
+                  <button data-ai-exec="apply_avalanche_boost" data-ai-payload='{"boost":${an.cut30Monthly}}' class="btn-gold-fill px-3 py-1 text-xs shrink-0">⚡ เติมเข้าแผนโปะ</button>
+                </div>
+              ` : ''}
+
+              ${an.recurringItems.length ? `
+                <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span style="color:var(--ink-muted)">รายการผ่อน/สมาชิกที่ตรวจพบ:</span>
+                  ${an.recurringItems.slice(0, 5).map((r) => `<span class="px-2 py-0.5 rounded-full soft-well">${esc(r.description.slice(0, 24))} <strong>${fmtBaht(r.amount)}</strong></span>`).join('')}
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    /* =========================================================================
+       3. HAIR-CUT & NEGOTIATION PROPOSAL GENERATOR (Printable PDF/HTML)
+       ========================================================================= */
+    function generateHaircutProposalHtml(acc, discountPct, installments) {
+      const bank = getBank(acc.bankId);
+      const origBal = Math.max(0, Number(acc.balance) || 0);
+      const offerAmt = Math.round(origBal * (1 - discountPct / 100));
+      const savedAmt = Math.max(0, origBal - offerAmt);
+      const perInstallment = installments > 1 ? Math.round(offerAmt / installments) : offerAmt;
+      const todayStr = new Date().toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+      return `<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8"/><title>หนังสือเสนอขอปิดจบหนี้ — ${esc(acc.name)}</title>
+        <style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#F5F0E6;color:#231C16;padding:32px;max-width:780px;margin:0 auto;line-height:1.7}
+        .sheet{background:#FFFDF9;border:1px solid #DFD2BE;border-radius:16px;padding:36px}table{width:100%;border-collapse:collapse;margin:16px 0}
+        td,th{border:1px solid #E5DAC9;padding:10px 12px;font-size:14px}th{background:#F7F2E9;text-align:left}@media print{body{background:#fff;padding:0}.no-print{display:none}}</style></head>
+        <body><div class="sheet">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #9A7541;padding-bottom:14px;margin-bottom:20px">
+            <div><div style="font-size:11px;letter-spacing:1.4px;color:#9A7541;font-weight:700">DEBT SETTLEMENT &amp; HAIR-CUT PROPOSAL</div>
+              <h1 style="margin:4px 0 0;font-size:20px">หนังสือขอความอนุเคราะห์ปรับลดยอดปิดบัญชี (Hair-Cut)</h1></div>
+            <button class="no-print" onclick="window.print()" style="background:#261F18;color:#FAF6EE;border:none;border-radius:999px;padding:10px 18px;font-weight:600;cursor:pointer">พิมพ์ / บันทึก PDF</button>
+          </div>
+          <p style="text-align:right;font-size:14px">วันที่ ${esc(todayStr)}</p>
+          <p><strong>เรื่อง:</strong> ขอเสนอแผนชำระปิดบัญชีแบบมีส่วนลด (Hair-Cut) และขอหนังสือรับรองการปิดบัญชี (สถานะ 11)<br/>
+          <strong>เรียน:</strong> ฝ่ายบริหารหนี้ / ฝ่ายลูกค้าสัมพันธ์ ${esc(bank.name)}</p>
+          <p>ข้าพเจ้า <strong>${esc((state.profile && state.profile.nickname) || '[ระบุชื่อ-นามสกุลจริง]')}</strong> เจ้าของบัญชี <strong>${esc(acc.name)}</strong> มีความตั้งใจในการชำระหนี้ให้เสร็จสิ้นอย่างสุจริต แต่เนื่องจากภาระค่าใช้จ่ายและอัตราดอกเบี้ยปัจจุบัน (${fmtPct(acc.apr)}/ปี) จึงใคร่ขอความอนุเคราะห์พิจารณาส่วนลดปิดบัญชีตามรายละเอียดดังนี้:</p>
+          <table>
+            <tr><th style="width:45%">รายการ</th><th>รายละเอียดข้อเสนอ</th></tr>
+            <tr><td>บัญชี / สถาบันการเงิน</td><td><strong>${esc(acc.name)}</strong> (${esc(bank.name)})</td></tr>
+            <tr><td>ยอดหนี้คงค้างปัจจุบัน</td><td>${fmtBaht(origBal)} (ดอกเบี้ย ${fmtPct(acc.apr)}/ปี)</td></tr>
+            <tr><td>ส่วนลดที่ขอพิจารณา (${discountPct}%)</td><td style="color:#2D6A4F;font-weight:700">-${fmtBaht(savedAmt)}</td></tr>
+            <tr><td><strong>ยอดเงินเสนอปิดบัญชีสุทธิ</strong></td><td style="font-size:16px;font-weight:700">${fmtBaht(offerAmt)}</td></tr>
+            <tr><td>รูปแบบการชำระ</td><td>${installments === 1 ? `ชำระปิดจบครั้งเดียว (${fmtBaht(offerAmt)})` : `แบ่งชำระ ${installments} งวด งวดละ ${fmtBaht(perInstallment)}`}</td></tr>
+            <tr><td>เงื่อนไขประกอบ</td><td>ขอรับหนังสือยืนยันเงื่อนไขปิดบัญชีก่อนโอนชำระ และหนังสือปลดภาระหนี้ / อัปเดตสถานะเครดิตบูโรเป็น <strong>รหัส 11 (ปิดบัญชี)</strong></td></tr>
+          </table>
+          <p style="font-size:13px;color:#736658"><em>*หมายเหตุ: เอกสารฉบับนี้จัดเตรียมเพื่อประกอบการเจรจาผ่าน Call Center (${esc(bank.phone)}) หรือคลินิกแก้หนี้ SAM (1443) กรุณาระบุชื่อ-นามสกุล เลขที่บัญชี และเบอร์ติดต่อกลับก่อนยื่นจริง</em></p>
+          <div style="margin-top:36px;text-align:right">ลงชื่อ ......................................................<br/>(${esc((state.profile && state.profile.nickname) || '......................................................')})<br/>เบอร์โทรศัพท์: ..........................................</div>
+        </div></body></html>`;
+    }
+
+    /* =========================================================================
+       4. SHAREABLE PROGRESS CARD PNG GENERATOR (1080x1350 Pure Canvas)
+       ========================================================================= */
+    function renderProgressCardCanvas(canvas, metrics, opts = {}) {
+      const dark = opts.theme !== 'light';
+      const hideAmt = Boolean(opts.hideAmounts);
+      const W = 1080, H = 1350;
+      canvas.width = W; canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      const ms = computeDebtMilestones(metrics);
+      const savedInt = Math.max(0, metrics.simMinOnly.totalInterest - metrics.activeSim.totalInterest);
+      const monthsFaster = Math.max(0, metrics.simMinOnly.months - metrics.activeSim.months);
+      const freedomDate = metrics.totalDebt > 0 ? addMonthsThai(metrics.activeSim.months) : 'ปลอดหนี้แล้ว!';
+      const pct = clamp(Number(metrics.reducedPct) || 0, 0, 100);
+
+      // Background
+      const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+      if (dark) { bgGrad.addColorStop(0, '#1D1712'); bgGrad.addColorStop(0.55, '#130F0C'); bgGrad.addColorStop(1, '#221A13'); }
+      else { bgGrad.addColorStop(0, '#FFFDF9'); bgGrad.addColorStop(0.6, '#F5EFE4'); bgGrad.addColorStop(1, '#EDE3D2'); }
+      ctx.fillStyle = bgGrad; ctx.fillRect(0, 0, W, H);
+
+      // Ambient gold glow
+      const glow = ctx.createRadialGradient(W * 0.85, H * 0.12, 20, W * 0.85, H * 0.12, 460);
+      glow.addColorStop(0, dark ? 'rgba(223,196,150,0.22)' : 'rgba(196,160,104,0.28)');
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+
+      // Outer luxury frame
+      ctx.strokeStyle = dark ? 'rgba(223,196,150,0.35)' : 'rgba(154,117,65,0.35)';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(44, 44, W - 88, H - 88, 42); ctx.stroke();
+
+      const ink = dark ? '#F6EFE4' : '#231C16';
+      const muted = dark ? '#A99B89' : '#736658';
+      const gold = dark ? '#DFC496' : '#9A7541';
+      const sage = dark ? '#52B788' : '#2D6A4F';
+      const cardBg = dark ? 'rgba(255,255,255,0.05)' : 'rgba(255,253,249,0.85)';
+      const cardStroke = dark ? 'rgba(223,196,150,0.18)' : 'rgba(213,197,174,0.85)';
+
+      // Brand Header
+      ctx.fillStyle = gold;
+      ctx.font = '700 28px "IBM Plex Sans Thai", -apple-system, sans-serif';
+      ctx.fillText('DEBT OS · PERSONAL FREEDOM REPORT', 92, 128);
+      ctx.fillStyle = muted;
+      ctx.font = '500 24px "IBM Plex Sans Thai", -apple-system, sans-serif';
+      const todayLabel = new Date().toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+      ctx.fillText(`${(state.profile && state.profile.nickname) || 'คุณ'} · อัปเดต ${todayLabel}`, 92, 168);
+
+      // Center Progress Ring
+      const cx = W / 2, cy = 420, rad = 165;
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.strokeStyle = dark ? 'rgba(255,255,255,0.1)' : 'rgba(154,117,65,0.16)';
+      ctx.lineWidth = 24; ctx.stroke();
+
+      const ringGrad = ctx.createLinearGradient(cx - rad, cy - rad, cx + rad, cy + rad);
+      ringGrad.addColorStop(0, gold); ringGrad.addColorStop(1, sage);
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * Math.max(0.03, pct / 100)));
+      ctx.strokeStyle = ringGrad; ctx.lineWidth = 24; ctx.lineCap = 'round'; ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = ink;
+      ctx.font = '700 84px "IBM Plex Sans Thai", -apple-system, sans-serif';
+      ctx.fillText(`${Math.round(pct)}%`, cx, cy + 16);
+      ctx.fillStyle = muted;
+      ctx.font = '600 26px "IBM Plex Sans Thai", -apple-system, sans-serif';
+      ctx.fillText('ลดหนี้สำเร็จแล้ว', cx, cy + 62);
+
+      // Freedom Date Pill
+      ctx.fillStyle = dark ? 'rgba(223,196,150,0.16)' : 'rgba(154,117,65,0.12)';
+      ctx.beginPath(); ctx.roundRect(cx - 240, 626, 480, 62, 31); ctx.fill();
+      ctx.fillStyle = gold;
+      ctx.font = '700 28px "IBM Plex Sans Thai", -apple-system, sans-serif';
+      ctx.fillText(`🎯 เป้าหมายปลอดหนี้: ${freedomDate}`, cx, 667);
+
+      // 4 Stat Tiles (2x2)
+      const tiles = [
+        { label: hideAmt ? 'สถานะพอร์ตหนี้' : 'ลดหนี้ไปแล้วทั้งหมด', val: hideAmt ? `${state.accounts.filter((a) => a.balance <= 0).length}/${state.accounts.length} บัญชีปิดแล้ว` : fmtBaht(metrics.reducedAmount), color: sage },
+        { label: 'จบเร็วขึ้นกว่าจ่ายขั้นต่ำ', val: `${monthsFaster} เดือน`, color: gold },
+        { label: hideAmt ? 'สุขภาพเครดิต' : 'ประหยัดดอกเบี้ยตามแผน', val: hideAmt ? `${metrics.creditHealthScore}/100 คะแนน` : fmtBaht(savedInt), color: sage },
+        { label: 'เหรียญรางวัลที่ปลดล็อก', val: `${ms.unlocked} / ${ms.total} ด่าน`, color: ink },
+      ];
+      ctx.textAlign = 'left';
+      tiles.forEach((t, i) => {
+        const col = i % 2, row = Math.floor(i / 2);
+        const x = 92 + col * 462, y = 730 + row * 176, tw = 434, th = 148;
+        ctx.fillStyle = cardBg;
+        ctx.beginPath(); ctx.roundRect(x, y, tw, th, 26); ctx.fill();
+        ctx.strokeStyle = cardStroke; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = muted;
+        ctx.font = '500 24px "IBM Plex Sans Thai", -apple-system, sans-serif';
+        ctx.fillText(t.label, x + 28, y + 52);
+        ctx.fillStyle = t.color;
+        ctx.font = '700 40px "IBM Plex Sans Thai", -apple-system, sans-serif';
+        ctx.fillText(t.val, x + 28, y + 112);
+      });
+
+      // Goal & Footer
+      ctx.fillStyle = cardBg;
+      ctx.beginPath(); ctx.roundRect(92, 1100, W - 184, 108, 24); ctx.fill();
+      ctx.strokeStyle = cardStroke; ctx.stroke();
+      ctx.fillStyle = gold;
+      ctx.font = '700 22px "IBM Plex Sans Thai", -apple-system, sans-serif';
+      ctx.fillText('เป้าหมายของฉัน', 124, 1142);
+      ctx.fillStyle = ink;
+      ctx.font = '600 28px "IBM Plex Sans Thai", -apple-system, sans-serif';
+      ctx.fillText(String((state.profile && state.profile.dreamGoal) || 'อิสรภาพทางการเงิน').slice(0, 44), 124, 1184);
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = muted;
+      ctx.font = '500 22px "IBM Plex Sans Thai", -apple-system, sans-serif';
+      ctx.fillText('สร้างโดย DEBT OS · Local-First Personal Finance Copilot', cx, 1268);
+    }
+
+    function openProgressCardModal() {
+      const metrics = getPortfolioMetrics();
+      let theme = state.ui.themeMode === 'dark' ? 'dark' : 'dark';
+      let hideAmounts = true;
+      const renderCardModal = () => {
+        openModal(`
+          <div class="panel w-full max-w-lg p-6 space-y-4 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full badge-gold">Shareable Progress Card · PNG</span>
+                <h2 class="text-base font-bold mt-1.5">การ์ดสรุปความคืบหน้า &amp; รายงานประจำเดือน</h2>
+              </div>
+              <button id="m-x" class="text-lg cursor-pointer px-1" style="color:var(--ink-muted)">×</button>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="pill-rail inline-flex !p-0.5">
+                <button type="button" id="pc-dark" class="pill-tab !py-1 !px-3 !text-xs ${theme === 'dark' ? 'active' : ''}">Obsidian Gold</button>
+                <button type="button" id="pc-light" class="pill-tab !py-1 !px-3 !text-xs ${theme === 'light' ? 'active' : ''}">Linen Beige</button>
+              </div>
+              <button type="button" id="pc-priv" class="flex items-center gap-2 cursor-pointer">
+                <span style="color:var(--ink-muted)">ซ่อนยอดบาทจริง (แชร์ปลอดภัย)</span>
+                <span class="lux-switch ${hideAmounts ? 'on' : ''}"></span>
+              </button>
+            </div>
+            <div class="soft-well p-3 flex justify-center">
+              <canvas id="progress-card-canvas" class="w-full max-w-[320px] h-auto rounded-2xl shadow-lg"></canvas>
+            </div>
+            <div class="flex flex-wrap justify-between gap-2 pt-2 hairline-t">
+              <button type="button" id="pc-dl-report" class="btn-silk px-3.5 py-2 text-xs">📄 รายงานประจำเดือน (PDF)</button>
+              <button type="button" id="pc-dl-png" class="btn-espresso px-5 py-2 text-xs">📥 ดาวน์โหลดการ์ด PNG</button>
+            </div>
+          </div>
+        `);
+        const canvas = document.getElementById('progress-card-canvas');
+        if (canvas) renderProgressCardCanvas(canvas, metrics, { theme, hideAmounts });
+        document.getElementById('m-x').onclick = closeModal;
+        document.getElementById('pc-dark').onclick = () => { theme = 'dark'; renderCardModal(); };
+        document.getElementById('pc-light').onclick = () => { theme = 'light'; renderCardModal(); };
+        document.getElementById('pc-priv').onclick = () => { hideAmounts = !hideAmounts; renderCardModal(); };
+        document.getElementById('pc-dl-report').onclick = () => {
+          downloadFile(`debt-os-monthly-report-${state.calendar.month}.html`, generateRealStatementHtml(), 'text/html;charset=utf-8');
+          showToast('ดาวน์โหลดรายงานประจำเดือนแล้ว (เปิดไฟล์แล้วกดพิมพ์เป็น PDF ได้เลย)');
+        };
+        document.getElementById('pc-dl-png').onclick = () => {
+          if (!canvas) return;
+          const a = document.createElement('a');
+          a.href = canvas.toDataURL('image/png');
+          a.download = `debt-os-progress-${state.calendar.month}.png`;
+          a.click();
+          launchConfetti('normal');
+          showToast('บันทึกรูปการ์ดความคืบหน้า (PNG) เรียบร้อย!');
+        };
+      };
+      renderCardModal();
     }
 
     const THAI_PDF_PASSWORD_HINTS = {
@@ -972,6 +1483,31 @@
       const car = computeCarReadiness(m, m.totalDebt);
       const top = m.topTarget;
       const hiTotal = m.highAprAccs.reduce((s, a) => s + a.balance, 0);
+
+      // Intent 0: Scanned Statement Spending & Subscription Leak Analysis
+      if (q.includes('บิล') || q.includes('สแกน') || q.includes('รายจ่าย') || q.includes('ฟุ่มเฟือย') || q.includes('สมาชิก') || q.includes('subscription')) {
+        const an = getAllScannedAnalytics();
+        if (an.billCount === 0) {
+          return {
+            title: 'ยังไม่มีข้อมูลบิลที่สแกนในพอร์ต',
+            body: 'อัปโหลดใบแจ้งยอดจริง (PDF, รูป, CSV) และกดนำเข้าพอร์ตก่อนครับ แล้วผมจะแยกรายการทุกหมวด ตรวจจับค่าสมาชิก/ผ่อน 0% และคำนวณให้เลยว่าถ้าลดรายจ่ายจุดไหนจะหมดหนี้เร็วขึ้นกี่เดือน',
+            actions: [{ id: 'open_ocr', label: '📷 สแกนใบแจ้งยอดเลย' }],
+          };
+        }
+        const topCat = an.categories[0];
+        const simTrim = an.cut30Monthly >= 300
+          ? simulatePayoff(state.accounts, state.payoffPlan.strategy, m.debtBudget + an.cut30Monthly, state.payoffPlan.bonusAmount, state.payoffPlan.bonusMonth)
+          : m.activeSim;
+        const fastM = Math.max(0, m.activeSim.months - simTrim.months);
+        const saveI = Math.max(0, m.activeSim.totalInterest - simTrim.totalInterest);
+        return {
+          title: `วิเคราะห์รายจ่ายจาก ${an.billCount} บิลที่สแกน (${an.allItems.length} รายการ)`,
+          body: `ยอดใช้จ่ายรวมในบิลคือ ${fmtBaht(an.totalSpend)}${topCat ? ` โดยหมวดสูงสุดคือ "${topCat.category}" (${fmtBaht(topCat.total)} · ${Math.round(topCat.pct)}%)` : ''}${an.interestTotal > 0 ? ` พบดอกเบี้ย/ค่าธรรมเนียมแฝง ${fmtBaht(an.interestTotal)}` : ''}${an.recurringItems.length ? ` และรายการผ่อน/สมาชิกหักซ้ำ ${an.recurringItems.length} รายการ` : ''} — หากคุมหมวดฟุ่มเฟือยลง 30% (${fmtBaht(an.cut30Monthly)}/ด.) มาโปะหนี้ จะหมดหนี้เร็วขึ้น ${fastM} เดือน และประหยัดดอกเพิ่ม ${fmtBaht(saveI)} ครับ`,
+          actions: an.cut30Monthly >= 300
+            ? [{ id: 'apply_avalanche_boost', payload: { boost: an.cut30Monthly }, label: `⚡ เติมส่วนต่าง +${fmtBaht(an.cut30Monthly)}/ด. เข้าแผนโปะ` }]
+            : [{ id: 'open_ocr', label: 'สแกนบิลเพิ่ม' }],
+        };
+      }
 
       // Intent 1: Car loan readiness
       if (q.includes('รถ') || q.includes('ดาวน์') || q.includes('ไฟแนนซ์')) {
@@ -1486,6 +2022,7 @@
               <div class="pt-4 hairline-t flex flex-wrap gap-2">
                 <button data-goto-plan="car" class="btn-silk px-3.5 py-1.5 text-xs">จำลองกู้รถ →</button>
                 <button id="btn-ov-impulse" class="btn-silk px-3.5 py-1.5 text-xs">เช็กก่อนรูด 0%</button>
+                <button id="btn-ov-share-card" class="btn-silk px-3.5 py-1.5 text-xs">📸 การ์ดสรุป PNG</button>
                 <button id="btn-ov-copy" class="btn-silk px-3.5 py-1.5 text-xs">สรุปส่ง LINE</button>
               </div>
             </div>
@@ -1540,7 +2077,10 @@
                 <h2 class="text-sm font-bold tracking-tight">เส้นทางสู่อิสรภาพทางการเงิน (Milestones)</h2>
                 <p class="text-xs" style="color:var(--ink-muted)">ปลดล็อกแล้ว <strong style="color:var(--gold)">${milestones.unlocked}/${milestones.total} เหรียญ</strong>${milestones.next ? ` · เป้าหมายถัดไป: <strong style="color:var(--ink)">${milestones.next.title}</strong>` : ' · คุณบรรลุทุกเป้าหมายแล้ว! 🏆'}</p>
               </div>
-              <button id="btn-ov-celebrate" class="btn-silk px-3 py-1 text-xs">✨ ฉลองความคืบหน้า</button>
+              <div class="flex flex-wrap gap-1.5">
+                <button id="btn-ms-share-card" class="btn-espresso px-3 py-1 text-xs">📸 แชร์การ์ด PNG</button>
+                <button id="btn-ov-celebrate" class="btn-silk px-3 py-1 text-xs">✨ ฉลองความคืบหน้า</button>
+              </div>
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
               ${milestones.list.map((m) => `
@@ -1552,6 +2092,9 @@
               `).join('')}
             </div>
           </section>
+
+          <!-- STATEMENT ANALYTICS HUB (Cross-Bill Spending & Subscriptions) -->
+          ${renderStatementAnalyticsHubHtml(metrics)}
 
           <!-- ANALYTICS -->
           <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -1684,6 +2227,7 @@
                 <!-- Quick Prompt Chips -->
                 <div class="flex flex-wrap gap-1.5">
                   ${[
+                    'วิเคราะห์รายจ่ายจากบิลที่สแกน',
                     'ช่วยจัดแผนปิดหนี้ให้เร็วสุด',
                     'ถ้าอยากกู้ซื้อรถ 1 ล้าน ต้องทำยังไง?',
                     'รวมหนี้ตอนนี้คุ้มไหม?',
@@ -3509,6 +4053,7 @@
 
     function renderConsolidate(metrics) {
       const con = state.consolidation, selSet = new Set(con.selectedIds || []);
+      const subTab = con.subTab || 'loan'; // 'loan' | 'bt' | 'haircut'
       const selAccs = state.accounts.filter((a) => selSet.has(a.id) && a.balance > 0);
       const selTotal = selAccs.reduce((s, a) => s + a.balance, 0), selMin = selAccs.reduce((s, a) => s + a.minPayment, 0);
       const selApr = selTotal > 0 ? selAccs.reduce((s, a) => s + a.balance * a.apr, 0) / selTotal : 0;
@@ -3517,35 +4062,126 @@
       const newInt = Math.max(0, newPmt * (Number(con.newTerm) || 60) - selTotal), relief = selMin - newPmt;
       const dsrAfter = metrics.totalBankDsr - selDsr + newPmt;
 
+      // Balance Transfer (โอนยอดบัตรดอกต่ำ / 0%)
+      const btAmt = Number(con.btAmount) > 0 ? Number(con.btAmount) : (selTotal > 0 ? selTotal : (metrics.topTarget ? metrics.topTarget.balance : 100000));
+      const btCurApr = Number(con.btCurrentApr) > 0 ? Number(con.btCurrentApr) : (selApr > 0 ? Number(selApr.toFixed(1)) : 20);
+      const btPromoApr = con.btPromoApr != null ? Number(con.btPromoApr) : 4.99;
+      const btMonths = Number(con.btMonths) || 12;
+      const btFeePct = con.btFeePct != null ? Number(con.btFeePct) : 2.0;
+      const btFeeBaht = btAmt * (btFeePct / 100);
+      const btOldInterest = btAmt * (btCurApr / 100) * (btMonths / 12);
+      const btNewInterest = btAmt * (btPromoApr / 100) * (btMonths / 12);
+      const btNetSavings = btOldInterest - (btNewInterest + btFeeBaht);
+      const btMonthlySaving = (btAmt * Math.max(0, btCurApr - btPromoApr) / 100) / 12;
+      const btBreakevenMonths = btMonthlySaving > 0 ? (btFeeBaht / btMonthlySaving) : Infinity;
+
+      // Hair-Cut Settlement Simulator
+      const hcAcc = state.accounts.find((a) => a.id === con.hcAccountId && a.balance > 0) || metrics.topTarget || state.accounts[0] || null;
+      const hcDiscount = clamp(Number(con.hcDiscountPct) || 30, 5, 60);
+      const hcInst = Number(con.hcInstallments) || 1;
+      const hcOrig = hcAcc ? Math.max(0, Number(hcAcc.balance) || 0) : 0;
+      const hcOffer = Math.round(hcOrig * (1 - hcDiscount / 100));
+      const hcSaved = Math.max(0, hcOrig - hcOffer);
+      const hcPerInst = hcInst > 1 ? Math.round(hcOffer / hcInst) : hcOffer;
+      const hcStopIntYr = hcAcc ? Math.round(hcOrig * ((Number(hcAcc.apr) || 0) / 100)) : 0;
+
       return `
         <div class="rise-in space-y-6">
-          <section class="panel p-6 space-y-5">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div><h2 class="text-base font-bold">จำลองสินเชื่อรวมหนี้ 2569</h2><p class="text-xs" style="color:var(--ink-muted)">เพดาน ธปท. (5 เท่าของรายได้): <strong style="color:var(--ink)" class="amt">${fmtBaht(metrics.botCap)}</strong></p></div>
-              <div class="flex gap-2"><button id="btn-con-all" class="btn-silk px-3 py-1.5 text-xs">เลือกทั้งหมด</button><button id="btn-con-hi" class="btn-silk px-3 py-1.5 text-xs">เฉพาะดอก ≥ 20%</button></div>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">${metrics.activeAccs.map((a) => { const on = selSet.has(a.id); return `<button data-con-tog="${a.id}" class="p-4 rounded-2xl text-left cursor-pointer border flex items-center justify-between gap-2 ${on ? 'badge-gold border-[var(--gold)]' : 'soft-well'}"><div class="min-w-0"><div class="font-bold text-sm truncate" style="color:var(--ink)">${esc(a.name)}</div><div class="text-xs" style="color:var(--ink-muted)"><span class="amt">${fmtBaht(a.balance)}</span> · ${fmtPct(a.apr)}</div></div><span class="lux-switch ${on ? 'on' : ''}"></span></button>`; }).join('')}</div>
-            <div class="grid grid-cols-2 gap-4"><div><label class="block text-xs mb-1" style="color:var(--ink-muted)">ดอกเบี้ยใหม่ (%/ปี ลดต้นลดดอก)</label><input id="con-rate" type="number" step="0.01" value="${con.newRate}" class="lux-input font-bold" /></div><div><label class="block text-xs mb-1" style="color:var(--ink-muted)">ระยะเวลาผ่อน</label><select id="con-term" class="lux-input">${[36, 48, 60, 72, 84].map((t) => `<option value="${t}" ${Number(con.newTerm) === t ? 'selected' : ''}>${t} งวด (${t / 12} ปี)</option>`).join('')}</select></div></div>
-            ${selTotal > 0 ? `
-              <div class="grid grid-cols-2 lg:grid-cols-5 gap-4 pt-4 hairline-t">
-                <div><div class="text-xs" style="color:var(--ink-muted)">ยอดรวมหนี้</div><div class="text-base font-bold mt-0.5 amt">${fmtBaht(selTotal)}</div></div>
-                <div><div class="text-xs" style="color:var(--ink-muted)">ดอกเดิม → ใหม่</div><div class="text-base font-bold mt-0.5">${fmtPct(selApr)} → <span style="color:var(--gold)">${fmtPct(con.newRate)}</span></div></div>
-                <div><div class="text-xs" style="color:var(--ink-muted)">ค่างวดใหม่/ด.</div><div class="text-base font-bold mt-0.5 amt">${fmtBaht(newPmt)}</div><div class="text-xs" style="color:${relief >= 0 ? 'var(--sage)' : 'var(--terracotta)'}">${relief >= 0 ? 'ลด ' + fmtBaht(relief) : 'เพิ่ม ' + fmtBaht(Math.abs(relief))}</div></div>
-                <div><div class="text-xs" style="color:var(--ink-muted)">DSR ก่อน → หลัง</div><div class="text-base font-bold mt-0.5 amt">${fmtBaht(metrics.totalBankDsr)} → ${fmtBaht(dsrAfter)}</div></div>
-                <div class="col-span-2 lg:col-span-1"><div class="text-xs" style="color:var(--ink-muted)">ดอกเบี้ยรวมสัญญา</div><div class="text-base font-bold mt-0.5 amt">${fmtBaht(newInt)}</div></div>
+          <div class="pill-rail inline-flex flex-wrap">
+            <button data-con-sub="loan" class="pill-tab !text-xs ${subTab === 'loan' ? 'active' : ''}">1. สินเชื่อรวมหนี้ 6 แบงก์</button>
+            <button data-con-sub="bt" class="pill-tab !text-xs ${subTab === 'bt' ? 'active' : ''}">2. โอนยอดบัตร 0% / รีไฟแนนซ์</button>
+            <button data-con-sub="haircut" class="pill-tab !text-xs ${subTab === 'haircut' ? 'active' : ''}">3. จำลอง Hair-Cut &amp; ใบเจรจา</button>
+          </div>
+
+          ${subTab === 'loan' ? `
+            <section class="panel p-6 space-y-5">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div><h2 class="text-base font-bold">จำลองสินเชื่อรวมหนี้ 2569</h2><p class="text-xs" style="color:var(--ink-muted)">เพดาน ธปท. (5 เท่าของรายได้): <strong style="color:var(--ink)" class="amt">${fmtBaht(metrics.botCap)}</strong></p></div>
+                <div class="flex gap-2"><button id="btn-con-all" class="btn-silk px-3 py-1.5 text-xs">เลือกทั้งหมด</button><button id="btn-con-hi" class="btn-silk px-3 py-1.5 text-xs">เฉพาะดอก ≥ 20%</button></div>
               </div>
-              ${overCap ? `<div class="soft-well p-3.5 text-xs"><strong style="color:var(--amber)">เกินเกณฑ์ 5 เท่า ธปท.:</strong> แนะนำเลือกเฉพาะบัตรดอก ≥20% มารวมก่อนเพื่อให้ขออนุมัติง่าย</div>` : ''}
-            ` : ''}
-          </section>
-          <section class="panel p-6 space-y-3">
-            <h3 class="text-sm font-bold">เปรียบเทียบสินเชื่อรวมหนี้ 6 ธนาคาร (เกณฑ์ 2569)</h3>
-            <div class="overflow-x-auto">
-              <table class="w-full text-sm border-collapse">
-                <thead><tr class="hairline-b text-xs text-left" style="color:var(--ink-muted)"><th class="py-2.5 pr-3">ธนาคาร</th><th class="py-2.5 px-3 text-right">ดอกเบี้ย</th><th class="py-2.5 px-3 text-center">สูงสุด</th><th class="py-2.5 px-3 text-right">ค่างวดประมาณ</th><th class="py-2.5 pl-3 text-right">เลือก</th></tr></thead>
-                <tbody class="hairline-divide">${CONSOLIDATION_PRODUCTS.map((p) => { const est = calcReducingPmt(selTotal, p.rate, p.maxTerm), act = Math.abs(Number(con.newRate) - p.rate) < 0.01 && Number(con.newTerm) === p.maxTerm; return `<tr><td class="py-3.5 pr-3"><div class="font-bold">${esc(p.bank)} <span class="text-xs font-semibold ml-1" style="color:var(--gold)">${esc(p.tag)}</span></div><div class="text-xs mt-0.5" style="color:var(--ink-muted)">${esc(p.product)} · สูงสุด ${fmtBaht(p.maxAmount)}</div></td><td class="py-3.5 px-3 text-right font-bold">${fmtPct(p.rate, 2)}</td><td class="py-3.5 px-3 text-center text-xs" style="color:var(--ink-muted)">${p.maxTerm} งวด</td><td class="py-3.5 px-3 text-right font-bold amt">${selTotal > 0 ? fmtBaht(est) + '/ด.' : '-'}</td><td class="py-3.5 pl-3 text-right"><button data-use-rate="${p.rate}" data-use-term="${p.maxTerm}" class="${act ? 'btn-espresso' : 'btn-silk'} px-3 py-1 text-xs">${act ? 'กำลังใช้' : 'ใช้เรตนี้'}</button></td></tr>`; }).join('')}</tbody>
-              </table>
-            </div>
-          </section>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">${metrics.activeAccs.map((a) => { const on = selSet.has(a.id); return `<button data-con-tog="${a.id}" class="p-4 rounded-2xl text-left cursor-pointer border flex items-center justify-between gap-2 ${on ? 'badge-gold border-[var(--gold)]' : 'soft-well'}"><div class="min-w-0"><div class="font-bold text-sm truncate" style="color:var(--ink)">${esc(a.name)}</div><div class="text-xs" style="color:var(--ink-muted)"><span class="amt">${fmtBaht(a.balance)}</span> · ${fmtPct(a.apr)}</div></div><span class="lux-switch ${on ? 'on' : ''}"></span></button>`; }).join('')}</div>
+              <div class="grid grid-cols-2 gap-4"><div><label class="block text-xs mb-1" style="color:var(--ink-muted)">ดอกเบี้ยใหม่ (%/ปี ลดต้นลดดอก)</label><input id="con-rate" type="number" step="0.01" value="${con.newRate}" class="lux-input font-bold" /></div><div><label class="block text-xs mb-1" style="color:var(--ink-muted)">ระยะเวลาผ่อน</label><select id="con-term" class="lux-input">${[36, 48, 60, 72, 84].map((t) => `<option value="${t}" ${Number(con.newTerm) === t ? 'selected' : ''}>${t} งวด (${t / 12} ปี)</option>`).join('')}</select></div></div>
+              ${selTotal > 0 ? `
+                <div class="grid grid-cols-2 lg:grid-cols-5 gap-4 pt-4 hairline-t">
+                  <div><div class="text-xs" style="color:var(--ink-muted)">ยอดรวมหนี้</div><div class="text-base font-bold mt-0.5 amt">${fmtBaht(selTotal)}</div></div>
+                  <div><div class="text-xs" style="color:var(--ink-muted)">ดอกเดิม → ใหม่</div><div class="text-base font-bold mt-0.5">${fmtPct(selApr)} → <span style="color:var(--gold)">${fmtPct(con.newRate)}</span></div></div>
+                  <div><div class="text-xs" style="color:var(--ink-muted)">ค่างวดใหม่/ด.</div><div class="text-base font-bold mt-0.5 amt">${fmtBaht(newPmt)}</div><div class="text-xs" style="color:${relief >= 0 ? 'var(--sage)' : 'var(--terracotta)'}">${relief >= 0 ? 'ลด ' + fmtBaht(relief) : 'เพิ่ม ' + fmtBaht(Math.abs(relief))}</div></div>
+                  <div><div class="text-xs" style="color:var(--ink-muted)">DSR ก่อน → หลัง</div><div class="text-base font-bold mt-0.5 amt">${fmtBaht(metrics.totalBankDsr)} → ${fmtBaht(dsrAfter)}</div></div>
+                  <div class="col-span-2 lg:col-span-1"><div class="text-xs" style="color:var(--ink-muted)">ดอกเบี้ยรวมสัญญา</div><div class="text-base font-bold mt-0.5 amt">${fmtBaht(newInt)}</div></div>
+                </div>
+                ${overCap ? `<div class="soft-well p-3.5 text-xs"><strong style="color:var(--amber)">เกินเกณฑ์ 5 เท่า ธปท.:</strong> แนะนำเลือกเฉพาะบัตรดอก ≥20% มารวมก่อนเพื่อให้ขออนุมัติง่าย</div>` : ''}
+              ` : ''}
+            </section>
+            <section class="panel p-6 space-y-3">
+              <h3 class="text-sm font-bold">เปรียบเทียบสินเชื่อรวมหนี้ 6 ธนาคาร (เกณฑ์ 2569)</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm border-collapse">
+                  <thead><tr class="hairline-b text-xs text-left" style="color:var(--ink-muted)"><th class="py-2.5 pr-3">ธนาคาร</th><th class="py-2.5 px-3 text-right">ดอกเบี้ย</th><th class="py-2.5 px-3 text-center">สูงสุด</th><th class="py-2.5 px-3 text-right">ค่างวดประมาณ</th><th class="py-2.5 pl-3 text-right">เลือก</th></tr></thead>
+                  <tbody class="hairline-divide">${CONSOLIDATION_PRODUCTS.map((p) => { const est = calcReducingPmt(selTotal, p.rate, p.maxTerm), act = Math.abs(Number(con.newRate) - p.rate) < 0.01 && Number(con.newTerm) === p.maxTerm; return `<tr><td class="py-3.5 pr-3"><div class="font-bold">${esc(p.bank)} <span class="text-xs font-semibold ml-1" style="color:var(--gold)">${esc(p.tag)}</span></div><div class="text-xs mt-0.5" style="color:var(--ink-muted)">${esc(p.product)} · สูงสุด ${fmtBaht(p.maxAmount)}</div></td><td class="py-3.5 px-3 text-right font-bold">${fmtPct(p.rate, 2)}</td><td class="py-3.5 px-3 text-center text-xs" style="color:var(--ink-muted)">${p.maxTerm} งวด</td><td class="py-3.5 px-3 text-right font-bold amt">${selTotal > 0 ? fmtBaht(est) + '/ด.' : '-'}</td><td class="py-3.5 pl-3 text-right"><button data-use-rate="${p.rate}" data-use-term="${p.maxTerm}" class="${act ? 'btn-espresso' : 'btn-silk'} px-3 py-1 text-xs">${act ? 'กำลังใช้' : 'ใช้เรตนี้'}</button></td></tr>`; }).join('')}</tbody>
+                </table>
+              </div>
+            </section>
+          ` : subTab === 'bt' ? `
+            <section class="panel p-6 space-y-5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span class="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full badge-gold">Balance Transfer Calculator</span>
+                  <h2 class="text-base font-bold mt-1.5">คำนวณความคุ้มค่า โอนยอดบัตรดอกต่ำ / โปร 0%</h2>
+                  <p class="text-xs" style="color:var(--ink-muted)">เช็กจุดคุ้มทุนค่าธรรมเนียมโอนยอด (Balance Transfer Fee) ก่อนตัดสินใจ</p>
+                </div>
+                <span class="px-3 py-1 rounded-full text-xs font-bold ${btNetSavings > 0 ? 'badge-sage' : 'badge-terra'}">${btNetSavings > 0 ? `✓ คุ้ม! ประหยัดสุทธิ ${fmtBaht(btNetSavings)}` : '⚠ ยังไม่คุ้มค่าธรรมเนียม'}</span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+                <div><label class="block mb-1" style="color:var(--ink-muted)">ยอดที่จะโอน (฿)</label><input data-bt-f="btAmount" type="number" step="5000" value="${Math.round(btAmt)}" class="lux-input font-bold" /></div>
+                <div><label class="block mb-1" style="color:var(--ink-muted)">ดอกเบี้ยเดิม (%/ปี)</label><input data-bt-f="btCurrentApr" type="number" step="0.5" value="${btCurApr}" class="lux-input" /></div>
+                <div><label class="block mb-1" style="color:var(--ink-muted)">ดอกโปรใหม่ (%/ปี)</label><input data-bt-f="btPromoApr" type="number" step="0.5" value="${btPromoApr}" class="lux-input font-bold" /></div>
+                <div><label class="block mb-1" style="color:var(--ink-muted)">ระยะโปร (เดือน)</label><select data-bt-f="btMonths" class="lux-input">${[6, 10, 12, 18, 24].map((m) => `<option value="${m}" ${btMonths === m ? 'selected' : ''}>${m} เดือน</option>`).join('')}</select></div>
+                <div><label class="block mb-1" style="color:var(--ink-muted)">ค่าธรรมเนียมโอน (%)</label><input data-bt-f="btFeePct" type="number" step="0.5" min="0" max="10" value="${btFeePct}" class="lux-input" /></div>
+              </div>
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-4 hairline-t">
+                <div class="soft-well p-4"><div class="text-xs" style="color:var(--ink-muted)">ดอกเบี้ยเดิม (${btMonths} ด.)</div><div class="text-lg font-bold mt-1 amt" style="color:var(--terracotta)">${fmtBaht(btOldInterest)}</div></div>
+                <div class="soft-well p-4"><div class="text-xs" style="color:var(--ink-muted)">ดอกใหม่ + ค่าธรรมเนียม</div><div class="text-lg font-bold mt-1 amt">${fmtBaht(btNewInterest + btFeeBaht)}</div><div class="text-xs" style="color:var(--ink-muted)">ค่าธรรมเนียม ${fmtBaht(btFeeBaht)}</div></div>
+                <div class="soft-well p-4"><div class="text-xs" style="color:var(--ink-muted)">จุดคุ้มทุนค่าธรรมเนียม</div><div class="text-lg font-bold mt-1" style="color:var(--gold)">${isFinite(btBreakevenMonths) ? btBreakevenMonths.toFixed(1) + ' เดือน' : 'ไม่คุ้มทุน'}</div><div class="text-xs" style="color:var(--ink-muted)">ลดดอกได้ ${fmtBaht(btMonthlySaving)}/ด.</div></div>
+                <div class="soft-well p-4" style="border-color:${btNetSavings > 0 ? 'var(--sage)' : 'var(--terracotta)'}"><div class="text-xs" style="color:var(--ink-muted)">กำไรสุทธิที่ประหยัดได้</div><div class="text-lg font-bold mt-1 amt" style="color:${btNetSavings > 0 ? 'var(--sage)' : 'var(--terracotta)'}">${btNetSavings >= 0 ? '+' : '-'}${fmtBaht(Math.abs(btNetSavings))}</div></div>
+              </div>
+              <div class="soft-well p-3.5 text-xs leading-relaxed" style="color:var(--ink-muted)">
+                <strong style="color:var(--ink)">ทริคโอนยอดให้คุ้ม 100%:</strong> ตั้งเป้าโปะให้หมดหรือเหลือน้อยที่สุดก่อนหมดโปร ${btMonths} เดือน (เฉลี่ย ${fmtBaht(Math.ceil(btAmt / btMonths))}/ด.) และงดรูดบัตรใบเดิมซ้ำหลังโอนยอดออกแล้ว
+              </div>
+            </section>
+          ` : `
+            <section class="panel p-6 space-y-5">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <span class="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full badge-gold">Hair-Cut &amp; Bank Proposal</span>
+                  <h2 class="text-base font-bold mt-1.5">จำลองส่วนลดปิดจบหนี้ (Hair-Cut) &amp; สร้างใบเสนอเจรจาธนาคาร</h2>
+                </div>
+                ${hcAcc ? `<button id="btn-dl-haircut" class="btn-espresso px-4 py-2 text-xs">📄 สร้างใบข้อเสนอปิดจบ (พิมพ์/PDF)</button>` : ''}
+              </div>
+              ${hcAcc ? `
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                  <div>
+                    <label class="block mb-1" style="color:var(--ink-muted)">เลือกบัญชีที่จะเจรจาปิดจบ</label>
+                    <select id="hc-acc" class="lux-input font-semibold">${metrics.activeAccs.map((a) => `<option value="${a.id}" ${a.id === hcAcc.id ? 'selected' : ''}>${esc(a.name)} (${fmtBaht(a.balance)})</option>`).join('')}</select>
+                  </div>
+                  <div>
+                    <label class="block mb-1" style="color:var(--ink-muted)">ส่วนลดปิดจบที่ขอ (<strong style="color:var(--gold)">${hcDiscount}%</strong>)</label>
+                    <input id="hc-disc" type="range" min="5" max="60" step="5" value="${hcDiscount}" class="lux-slider mt-3" />
+                    <div class="flex justify-between text-[11px] mt-1" style="color:var(--ink-subtle)"><span>5%</span><span>30%</span><span>60%</span></div>
+                  </div>
+                  <div>
+                    <label class="block mb-1" style="color:var(--ink-muted)">รูปแบบการชำระปิดจบ</label>
+                    <select id="hc-inst" class="lux-input">${[1, 3, 6].map((n) => `<option value="${n}" ${hcInst === n ? 'selected' : ''}>${n === 1 ? 'ปิดก้อนเดียว (ต่อรองส่วนลดได้มากสุด)' : `แบ่งจ่าย ${n} งวด`}</option>`).join('')}</select>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-4 hairline-t">
+                  <div class="soft-well p-4"><div class="text-xs" style="color:var(--ink-muted)">ยอดค้างปัจจุบัน</div><div class="text-lg font-bold mt-1 amt">${fmtBaht(hcOrig)}</div></div>
+                  <div class="soft-well p-4"><div class="text-xs" style="color:var(--ink-muted)">ส่วนลดที่ขอ (${hcDiscount}%)</div><div class="text-lg font-bold mt-1 amt" style="color:var(--sage)">-${fmtBaht(hcSaved)}</div></div>
+                  <div class="soft-well p-4" style="border-color:var(--gold)"><div class="text-xs" style="color:var(--ink-muted)">ยอดเสนอปิดจบสุทธิ</div><div class="text-lg font-bold mt-1 amt" style="color:var(--gold)">${fmtBaht(hcOffer)}</div><div class="text-xs" style="color:var(--ink-muted)">${hcInst === 1 ? 'ชำระครั้งเดียว' : `งวดละ ${fmtBaht(hcPerInst)} × ${hcInst} งวด`}</div></div>
+                  <div class="soft-well p-4"><div class="text-xs" style="color:var(--ink-muted)">หยุดดอกเบี้ยได้ทันที</div><div class="text-lg font-bold mt-1 amt" style="color:var(--sage)">${fmtBaht(hcStopIntYr)}/ปี</div><div class="text-xs" style="color:var(--ink-muted)">อัปเดตบูโรเป็น Status 11</div></div>
+                </div>
+              ` : `<div class="soft-well p-6 text-center text-xs" style="color:var(--ink-muted)">ยังไม่มีบัญชีหนี้ที่มียอดค้าง</div>`}
+            </section>
+          `}
         </div>
       `;
     }
@@ -3765,6 +4401,13 @@
             <button id="pr-save" class="w-full btn-espresso py-2 text-xs">บันทึกโปรไฟล์</button>
           </div>
           <div class="pt-4 hairline-t space-y-2.5">
+            <div class="text-xs font-semibold" style="color:var(--ink-muted)">ความปลอดภัย &amp; การแชร์ความคืบหน้า</div>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="b-pin-cfg" class="btn-silk py-2 text-xs">${getStoredPinHash() ? '🔒 จัดการรหัส PIN' : '🔒 ตั้งรหัส PIN 4 หลัก'}</button>
+              <button id="b-share-png" class="btn-silk py-2 text-xs">📸 การ์ดสรุป PNG</button>
+            </div>
+          </div>
+          <div class="pt-4 hairline-t space-y-2.5">
             <div class="text-xs font-semibold" style="color:var(--ink-muted)">สำรองและส่งออกข้อมูล</div>
             <div class="grid grid-cols-2 gap-2"><button id="b-json" class="btn-silk py-2 text-xs">สำรอง JSON</button><button id="b-csv" class="btn-silk py-2 text-xs">ส่งออก CSV</button></div>
             <div class="grid grid-cols-2 gap-2"><label class="btn-silk py-2 text-xs text-center block">นำเข้า JSON<input id="b-imp" type="file" accept=".json" class="hidden" /></label><button id="b-print" class="btn-silk py-2 text-xs">พิมพ์ / PDF</button></div>
@@ -3778,6 +4421,8 @@
       `);
       document.getElementById('m-x').onclick = closeModal;
       document.getElementById('pr-save').onclick = () => { state.profile = { nickname: document.getElementById('pr-nick').value.trim() || 'คุณ', dreamGoal: document.getElementById('pr-goal').value.trim() || 'อิสรภาพทางการเงิน' }; saveState(); closeModal(); showToast('บันทึกโปรไฟล์เรียบร้อย'); render(); };
+      document.getElementById('b-pin-cfg').onclick = () => { closeModal(); openPinSetupModal(); };
+      document.getElementById('b-share-png').onclick = () => { closeModal(); openProgressCardModal(); };
       document.getElementById('b-json').onclick = () => { downloadFile(`debt-os-personal-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(state, null, 2), 'application/json'); showToast('ส่งออก JSON แล้ว'); };
       document.getElementById('b-csv').onclick = () => { const rows = state.accounts.map((a) => `"${a.name}","${getBank(a.bankId).name}",${a.balance},${a.apr},${a.minPayment},${a.dueDay}`).join('\n'); downloadFile('debt-os-accounts.csv', '\uFEFFชื่อบัญชี,ธนาคาร,คงเหลือ,ดอกเบี้ย,ขั้นต่ำ,ครบวันที่\n' + rows, 'text/csv;charset=utf-8'); showToast('ส่งออก CSV แล้ว'); };
       document.getElementById('b-print').onclick = () => { closeModal(); setTimeout(() => window.print(), 150); };
@@ -3941,6 +4586,10 @@
       const ovLump = document.getElementById('ov-lump-input'); if (ovLump) ovLump.onchange = (e) => { state.ui.quickLumpAmount = Math.max(500, Number(e.target.value) || 10000); saveState(); render(); };
       const ovLumpSl = document.getElementById('ov-lump-slider'); if (ovLumpSl) ovLumpSl.oninput = (e) => { state.ui.quickLumpAmount = Number(e.target.value) || 10000; saveState(); render(); };
       const ovCel = document.getElementById('btn-ov-celebrate'); if (ovCel) ovCel.onclick = () => { launchConfetti('grand'); showToast('✨ เก่งมาก! ทุกบาทที่โปะคือการซื้ออิสรภาพคืนให้ตัวเอง'); };
+      const ovShare = document.getElementById('btn-ov-share-card'); if (ovShare) ovShare.onclick = openProgressCardModal;
+      const msShare = document.getElementById('btn-ms-share-card'); if (msShare) msShare.onclick = openProgressCardModal;
+      const hubScan = document.getElementById('btn-hub-scan'); if (hubScan) hubScan.onclick = () => openZeroFrictionModal('ocr');
+      const hubAi = document.getElementById('btn-hub-ask-ai'); if (hubAi) hubAi.onclick = () => { state.ui.activeTab = 'copilot'; saveState(); askCopilot('วิเคราะห์รายจ่ายจากบิลที่สแกน'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
       const mqScan = document.getElementById('mob-quick-scan'); if (mqScan) mqScan.onclick = () => openZeroFrictionModal('ocr');
       const mqAi = document.getElementById('mob-quick-ai'); if (mqAi) mqAi.onclick = () => { state.ui.activeTab = 'copilot'; saveState(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
       const mqAdd = document.getElementById('mob-quick-add'); if (mqAdd) mqAdd.onclick = () => openAccountModal(null);
@@ -3972,7 +4621,20 @@
       document.querySelectorAll('[data-wi-tog]').forEach((b) => { b.onclick = () => { state.whatIfCuts[b.dataset.wiTog] = !state.whatIfCuts[b.dataset.wiTog]; saveState(); render(); }; });
       const scf = document.getElementById('btn-sync-cf'); if (scf) scf.onclick = () => { const liv = Object.values(state.expenses).reduce((s, v) => s + (Number(v) || 0), 0), cuts = (state.whatIfCuts.coffee ? 3000 : 0) + (state.whatIfCuts.freelance ? 5000 : 0); state.payoffPlan.monthlyBudget = Math.max(metrics.totalMin, Math.round(getCombinedMonthlyIncome() - liv + cuts)); state.ui.activeTab = 'plan'; state.ui.planSubTab = 'payoff'; saveState(); showToast('ซิงค์งบเข้าแผนปลดหนี้แล้ว'); render(); };
 
-      // Consolidate
+      // Consolidate (Loan / Balance Transfer / Hair-Cut)
+      document.querySelectorAll('[data-con-sub]').forEach((b) => { b.onclick = () => { state.consolidation.subTab = b.dataset.conSub; saveState(); render(); }; });
+      document.querySelectorAll('[data-bt-f]').forEach((el) => { el.onchange = (e) => { state.consolidation[el.dataset.btF] = Math.max(0, Number(e.target.value) || 0); saveState(); render(); }; });
+      const hcAccEl = document.getElementById('hc-acc'); if (hcAccEl) hcAccEl.onchange = (e) => { state.consolidation.hcAccountId = e.target.value; saveState(); render(); };
+      const hcDiscEl = document.getElementById('hc-disc'); if (hcDiscEl) hcDiscEl.oninput = (e) => { state.consolidation.hcDiscountPct = Number(e.target.value) || 30; saveState(); render(); };
+      const hcInstEl = document.getElementById('hc-inst'); if (hcInstEl) hcInstEl.onchange = (e) => { state.consolidation.hcInstallments = Number(e.target.value) || 1; saveState(); render(); };
+      const hcDlBtn = document.getElementById('btn-dl-haircut'); if (hcDlBtn) hcDlBtn.onclick = () => {
+        const hcAcc = state.accounts.find((a) => a.id === state.consolidation.hcAccountId && a.balance > 0) || metrics.topTarget || state.accounts[0];
+        if (!hcAcc) return;
+        const disc = clamp(Number(state.consolidation.hcDiscountPct) || 30, 5, 60);
+        const inst = Number(state.consolidation.hcInstallments) || 1;
+        downloadFile(`debt-os-haircut-proposal-${getBank(hcAcc.bankId).short}.html`, generateHaircutProposalHtml(hcAcc, disc, inst), 'text/html;charset=utf-8');
+        showToast('สร้างใบข้อเสนอปิดจบหนี้ (Hair-Cut) แล้ว — เปิดไฟล์เพื่อพิมพ์หรือบันทึก PDF ได้เลย');
+      };
       document.querySelectorAll('[data-con-tog]').forEach((b) => { b.onclick = () => { const s = new Set(state.consolidation.selectedIds || []); if (s.has(b.dataset.conTog)) s.delete(b.dataset.conTog); else s.add(b.dataset.conTog); state.consolidation.selectedIds = [...s]; saveState(); render(); }; });
       const ca = document.getElementById('btn-con-all'); if (ca) ca.onclick = () => { state.consolidation.selectedIds = metrics.activeAccs.map((a) => a.id); saveState(); render(); };
       const ch = document.getElementById('btn-con-hi'); if (ch) ch.onclick = () => { state.consolidation.selectedIds = metrics.activeAccs.filter((a) => a.apr >= 20).map((a) => a.id); saveState(); render(); };
@@ -4043,8 +4705,10 @@
     document.getElementById('btn-add').onclick = () => openAccountModal(null);
     document.getElementById('btn-profile').onclick = openProfileModal;
     document.getElementById('btn-privacy').onclick = () => { state.ui.privacyMode = !state.ui.privacyMode; saveState(); render(); showToast(state.ui.privacyMode ? 'ซ่อนยอดเงินแล้ว' : 'แสดงยอดเงินปกติแล้ว'); };
+    document.getElementById('btn-pin-lock').onclick = () => { if (getStoredPinHash()) openPinLockScreen(); else openPinSetupModal(); };
 
     render();
+    if (getStoredPinHash() && !pinUnlockedInSession) openPinLockScreen();
   </script>
 </body>
 </html>

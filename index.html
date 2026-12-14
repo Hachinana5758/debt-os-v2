@@ -438,6 +438,10 @@
           <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9V5a2 2 0 012-2h4M21 9V5a2 2 0 00-2-2h-4M3 15v4a2 2 0 002 2h4M21 15v4a2 2 0 01-2 2h-4M7 12h10"/></svg>
           <span class="hidden sm:inline">นำเข้าอัตโนมัติ</span>
         </button>
+        <button id="btn-quick-search" class="btn-silk px-2.5 py-1.5 text-xs flex items-center gap-1.5" title="ค้นหาด่วน (⌘K / Ctrl+K)">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+          <span class="hidden xl:inline text-[11px]" style="color:var(--ink-muted)">⌘K</span>
+        </button>
         <button id="btn-privacy" class="btn-silk p-2 text-xs" title="ซ่อน/แสดงยอดเงิน">
           <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
         </button>
@@ -878,6 +882,33 @@
               ` : ''}
             </div>
           </div>
+
+          ${(() => {
+            const cmp = getMonthlyStatementComparison();
+            if (!cmp) return '';
+            const up = cmp.spendDiff > 0;
+            return `
+              <div class="pt-4 hairline-t space-y-2.5 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="font-bold">📊 เปรียบเทียบบิลข้ามเดือน (${esc(cmp.prev.fileName)} → ${esc(cmp.curr.fileName)})</div>
+                  <span class="px-2.5 py-0.5 rounded-full font-bold ${up ? 'badge-terra' : 'badge-sage'}">
+                    รายจ่าย ${up ? 'เพิ่มขึ้น +' : 'ลดลง '}${fmtBaht(Math.abs(cmp.spendDiff))} (${cmp.spendPct >= 0 ? '+' : ''}${cmp.spendPct.toFixed(0)}%)
+                  </span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div class="soft-well p-2.5"><span style="color:var(--ink-muted)">รอบก่อน:</span> <strong class="amt">${fmtBaht(cmp.prev.spendTotal)}</strong> · ดอกเบี้ย ${fmtBaht(cmp.prev.interestTotal)}</div>
+                  <div class="soft-well p-2.5"><span style="color:var(--ink-muted)">รอบล่าสุด:</span> <strong class="amt">${fmtBaht(cmp.curr.spendTotal)}</strong> · ดอกเบี้ย ${fmtBaht(cmp.curr.interestTotal)}</div>
+                  <div class="soft-well p-2.5"><span style="color:var(--ink-muted)">ดอกเบี้ยเปลี่ยนแปลง:</span> <strong style="color:${cmp.intDiff > 0 ? 'var(--terracotta)' : 'var(--sage)'}">${cmp.intDiff >= 0 ? '+' : '-'}${fmtBaht(Math.abs(cmp.intDiff))}</strong></div>
+                </div>
+                ${cmp.catDeltas.length ? `
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span style="color:var(--ink-muted)">หมวดที่เปลี่ยนมากสุด:</span>
+                    ${cmp.catDeltas.map((d) => `<span class="px-2 py-0.5 rounded-full ${d.diff > 0 ? 'badge-terra' : 'badge-sage'}">${esc(d.category)} ${d.diff > 0 ? '+' : '-'}${fmtBaht(Math.abs(d.diff))}</span>`).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          })()}
         </section>
       `;
     }
@@ -1088,6 +1119,492 @@
         };
       };
       renderCardModal();
+    }
+
+    /* =========================================================================
+       5. SMART CARD DEDUPLICATION & MONTHLY STATEMENT COMPARISON
+       ========================================================================= */
+    function extractCardLast4(str) {
+      const m = String(str || '').match(/(?:ลงท้าย|••••|\*{2,4}|X{2,4})[\s\-]*(\d{4})\b|\b(\d{4})\s*\)?\s*$/);
+      return m ? (m[1] || m[2] || '') : '';
+    }
+
+    function findMatchingAccount(candidate) {
+      if (!candidate || !Array.isArray(state.accounts)) return null;
+      const candLast4 = extractCardLast4(candidate.name || '');
+      if (candLast4) {
+        const byLast4 = state.accounts.find((a) => extractCardLast4(a.name || '') === candLast4 && (!candidate.bankId || candidate.bankId === 'OTHER' || a.bankId === candidate.bankId));
+        if (byLast4) return byLast4;
+      }
+      const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9ก-๙]/g, '');
+      const cn = norm(candidate.name);
+      if (cn.length >= 4) {
+        const byName = state.accounts.find((a) => {
+          const an = norm(a.name);
+          return an && (an === cn || (a.bankId === candidate.bankId && (an.includes(cn) || cn.includes(an))));
+        });
+        if (byName) return byName;
+      }
+      return null;
+    }
+
+    function buildScanSnapshot(report, balance, monthStr) {
+      const items = (report && report.items) || [];
+      const sum = summarizeScanItems(items);
+      const cats = {};
+      for (const c of (sum.topCategories || [])) cats[c.category] = Math.round(c.total);
+      return {
+        month: monthStr || (state.calendar && state.calendar.month) || getTodayYmDay().ym,
+        fileName: (report && report.fileName) || 'Statement',
+        scannedAt: new Date().toISOString().slice(0, 10),
+        balance: Math.round(Number(balance) || 0),
+        spendTotal: Math.round(sum.spendTotal || 0),
+        interestTotal: Math.round(sum.interestFeeTotal || 0),
+        paymentTotal: Math.round(sum.paymentTotal || 0),
+        itemCount: items.length,
+        categories: cats,
+      };
+    }
+
+    function getMonthlyStatementComparison() {
+      const snapshots = [];
+      for (const acc of (state.accounts || [])) {
+        const hist = Array.isArray(acc.scanHistory) ? acc.scanHistory : [];
+        for (const h of hist) snapshots.push({ ...h, accountName: acc.name });
+        if (acc.scannedReport && (acc.scannedReport.items || []).length) {
+          snapshots.push({ ...buildScanSnapshot(acc.scannedReport, acc.balance, acc.scannedMonth || state.calendar.month), accountName: acc.name, isLatest: true });
+        }
+      }
+      if (snapshots.length < 2) return null;
+      // Group by snapshot bucket (month + fileName) ordered chronologically
+      const byBucket = {};
+      for (const s of snapshots) {
+        const key = `${s.month || 'unknown'}|${s.fileName || ''}`;
+        if (!byBucket[key]) byBucket[key] = { key, month: s.month, fileName: s.fileName, scannedAt: s.scannedAt, spendTotal: 0, interestTotal: 0, paymentTotal: 0, balance: 0, categories: {}, count: 0 };
+        byBucket[key].spendTotal = Math.max(byBucket[key].spendTotal, s.spendTotal || 0);
+        byBucket[key].interestTotal = Math.max(byBucket[key].interestTotal, s.interestTotal || 0);
+        byBucket[key].paymentTotal = Math.max(byBucket[key].paymentTotal, s.paymentTotal || 0);
+        byBucket[key].balance += Number(s.balance) || 0;
+        byBucket[key].count++;
+        for (const [k, v] of Object.entries(s.categories || {})) {
+          byBucket[key].categories[k] = Math.max(byBucket[key].categories[k] || 0, Number(v) || 0);
+        }
+      }
+      const list = Object.values(byBucket).sort((a, b) => String(a.month || '').localeCompare(String(b.month || '')) || String(a.scannedAt || '').localeCompare(String(b.scannedAt || '')));
+      if (list.length < 2) return null;
+      const prev = list[list.length - 2];
+      const curr = list[list.length - 1];
+      const spendDiff = curr.spendTotal - prev.spendTotal;
+      const spendPct = prev.spendTotal > 0 ? (spendDiff / prev.spendTotal) * 100 : 0;
+      const intDiff = curr.interestTotal - prev.interestTotal;
+      const allCats = new Set([...Object.keys(prev.categories), ...Object.keys(curr.categories)]);
+      const catDeltas = [...allCats].map((cat) => {
+        const p = prev.categories[cat] || 0, c = curr.categories[cat] || 0;
+        return { category: cat, prev: p, curr: c, diff: c - p };
+      }).filter((d) => Math.abs(d.diff) >= 50).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 4);
+      return { prev, curr, spendDiff, spendPct, intDiff, catDeltas };
+    }
+
+    /* =========================================================================
+       6. 0% INSTALLMENT TRACKER (Auto-detected from Scanned Bills + Manual)
+       ========================================================================= */
+    function getDetectedInstallments() {
+      const out = [];
+      const seen = new Set();
+      // 1. User manually added installments
+      for (const m of (state.installments || [])) {
+        const rem = Math.max(0, (Number(m.totalTerms) || 10) - (Number(m.paidTerms) || 0));
+        out.push({
+          id: m.id, name: m.name, monthly: Number(m.monthly) || 0,
+          paidTerms: Number(m.paidTerms) || 0, totalTerms: Number(m.totalTerms) || 10,
+          remainingTerms: rem, remainingTotal: rem * (Number(m.monthly) || 0),
+          endLabel: rem > 0 ? addMonthsThai(rem) : 'ผ่อนครบแล้ว',
+          accountName: m.accountName || 'รายการผ่อนเอง', source: 'manual',
+        });
+      }
+      // 2. Auto-detected from scanned bills
+      for (const acc of (state.accounts || [])) {
+        const items = (acc.scannedReport && acc.scannedReport.items) || [];
+        for (const it of items) {
+          const desc = String(it.description || '');
+          const termM = desc.match(/(?:งวด(?:ที่)?\s*|#|TERM\s*)?(\d{1,2})\s*\/\s*(\d{1,2})\b/i);
+          const isInst = it.kind === 'installment' || Boolean(termM);
+          if (!isInst) continue;
+          let paidTerms = 1, totalTerms = 10, hasExactTerms = false;
+          if (termM) {
+            const a = Number(termM[1]), b = Number(termM[2]);
+            if (b >= 2 && b <= 60 && a >= 1 && a <= b) { paidTerms = a; totalTerms = b; hasExactTerms = true; }
+          }
+          const key = `${desc.toLowerCase().slice(0, 32)}|${Math.round(Number(it.amount) || 0)}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const monthly = Number(it.amount) || 0;
+          const rem = Math.max(0, totalTerms - paidTerms);
+          out.push({
+            id: `inst_scan_${out.length}`,
+            name: desc.slice(0, 56),
+            monthly,
+            paidTerms, totalTerms, hasExactTerms,
+            remainingTerms: rem,
+            remainingTotal: rem * monthly,
+            endLabel: rem > 0 ? addMonthsThai(rem) : 'งวดสุดท้ายแล้ว!',
+            accountName: acc.name,
+            source: 'scan',
+          });
+        }
+      }
+      return out.sort((a, b) => a.remainingTerms - b.remainingTerms || b.monthly - a.monthly);
+    }
+
+    function renderInstallmentTrackerHtml() {
+      const list = getDetectedInstallments();
+      const totalMonthly = list.reduce((s, x) => s + (x.remainingTerms > 0 ? x.monthly : 0), 0);
+      const totalRemaining = list.reduce((s, x) => s + x.remainingTotal, 0);
+      const soonest = list.find((x) => x.remainingTerms > 0) || null;
+      return `
+        <section class="panel p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full badge-amber">0% Installment Tracker</span>
+              <h2 class="text-base font-bold tracking-tight mt-1.5">ตัวติดตามรายการผ่อน 0% &amp; แบ่งจ่ายรายงวด (${list.length} รายการ)</h2>
+              <p class="text-xs" style="color:var(--ink-muted)">
+                ${list.length
+                  ? `ค่างวดผ่อนรวม <strong class="amt" style="color:var(--ink)">${fmtBaht(totalMonthly)}/ด.</strong> · ยอดผ่อนคงเหลือรวม <strong class="amt">${fmtBaht(totalRemaining)}</strong>${soonest ? ` · ปลดล็อกชิ้นแรก <strong style="color:var(--sage)">${esc(soonest.endLabel)} (+${fmtBaht(soonest.monthly)}/ด.)</strong>` : ''}`
+                  : 'ดึงรายการผ่อน (เช่น งวดที่ 3/10, IPP, 0%) จากบิลที่สแกนให้อัตโนมัติ หรือเพิ่มรายการผ่อนเองได้ทันที'
+                }
+              </p>
+            </div>
+            <button id="btn-add-inst" class="btn-silk px-3 py-1.5 text-xs shrink-0">+ เพิ่มรายการผ่อน</button>
+          </div>
+          ${list.length ? `
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              ${list.slice(0, 9).map((it) => {
+                const pct = clamp(Math.round((it.paidTerms / Math.max(1, it.totalTerms)) * 100), 4, 100);
+                return `
+                  <div class="soft-well p-4 space-y-2.5 text-xs flex flex-col justify-between">
+                    <div class="space-y-1.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${it.source === 'scan' ? 'badge-gold' : 'badge-sage'}">${it.source === 'scan' ? 'สแกนจากบิล' : 'เพิ่มเอง'}</span>
+                        <div class="flex items-center gap-1.5">
+                          <span class="font-bold" style="color:var(--gold)">${it.hasExactTerms !== false ? `งวด ${it.paidTerms}/${it.totalTerms}` : 'แบ่งจ่าย'}</span>
+                          ${it.source === 'manual' ? `<button type="button" data-del-inst="${it.id}" class="cursor-pointer" style="color:var(--terracotta)">×</button>` : ''}
+                        </div>
+                      </div>
+                      <div class="font-bold text-sm truncate" title="${esc(it.name)}">${esc(it.name)}</div>
+                      <div style="color:var(--ink-muted)">${esc(it.accountName)} · <strong style="color:var(--ink)" class="amt">${fmtBahtExact(it.monthly)}/ด.</strong></div>
+                      <div class="w-full h-1.5 rounded-full overflow-hidden" style="background:var(--track)"><div style="width:${pct}%; height:100%; border-radius:999px; background:linear-gradient(90deg, var(--amber), var(--sage));"></div></div>
+                    </div>
+                    <div class="flex items-center justify-between pt-2 hairline-t">
+                      <span style="color:var(--ink-muted)">เหลือ ${it.remainingTerms} งวด (${fmtBaht(it.remainingTotal)})</span>
+                      <span class="font-semibold" style="color:var(--sage)">จบ ${esc(it.endLabel)}</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+            ${soonest ? `
+              <div class="soft-well p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span>💡 เมื่อผ่อน <strong>${esc(soonest.name.slice(0, 32))}</strong> จบใน <strong>${esc(soonest.endLabel)}</strong> คุณจะมีเงินเหลือเพิ่ม <strong style="color:var(--sage)" class="amt">+${fmtBaht(soonest.monthly)}/ด.</strong> เอาไปโปะหนี้ดอกแพงต่อได้ทันที</span>
+                <button data-ai-exec="apply_avalanche_boost" data-ai-payload='{"boost":${Math.round(soonest.monthly)}}' class="btn-silk px-3 py-1 text-xs shrink-0">จำลองนำ +${fmtBaht(soonest.monthly)} โปะต่อ →</button>
+              </div>
+            ` : ''}
+          ` : ''}
+        </section>
+      `;
+    }
+
+    function openAddInstallmentModal() {
+      openModal(`
+        <div class="panel w-full max-w-md p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <div><h2 class="text-base font-bold">เพิ่มรายการผ่อน 0% / แบ่งจ่าย</h2><p class="text-xs" style="color:var(--ink-muted)">ติดตามงวดที่เหลือและดูวันปลดล็อกเงินสดต่อเดือน</p></div>
+            <button id="m-x" class="text-lg cursor-pointer px-1" style="color:var(--ink-muted)">×</button>
+          </div>
+          <form id="inst-form" class="space-y-3 text-xs">
+            <div><label class="block mb-1" style="color:var(--ink-muted)">ชื่อสินค้า / รายการผ่อน *</label><input id="in-name" type="text" required placeholder="เช่น iPhone 16 Pro ผ่อน 0%" class="lux-input font-semibold" /></div>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block mb-1" style="color:var(--ink-muted)">ค่างวดต่อเดือน (฿) *</label><input id="in-mo" type="number" min="100" required value="3500" class="lux-input font-bold" /></div>
+              <div><label class="block mb-1" style="color:var(--ink-muted)">บัตร / บัญชี</label><input id="in-acc" type="text" placeholder="เช่น UOB 7976" class="lux-input" /></div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block mb-1" style="color:var(--ink-muted)">จ่ายไปแล้ว (งวด)</label><input id="in-paid" type="number" min="0" max="60" value="3" class="lux-input" /></div>
+              <div><label class="block mb-1" style="color:var(--ink-muted)">ทั้งหมด (งวด)</label><input id="in-tot" type="number" min="2" max="60" value="10" class="lux-input" /></div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2 hairline-t">
+              <button type="button" id="m-c" class="btn-silk px-4 py-2 text-xs">ยกเลิก</button>
+              <button type="submit" class="btn-espresso px-5 py-2 text-xs">บันทึกรายการผ่อน</button>
+            </div>
+          </form>
+        </div>
+      `);
+      document.getElementById('m-x').onclick = closeModal;
+      document.getElementById('m-c').onclick = closeModal;
+      document.getElementById('inst-form').onsubmit = (e) => {
+        e.preventDefault();
+        if (!Array.isArray(state.installments)) state.installments = [];
+        const totalTerms = Math.max(2, Number(document.getElementById('in-tot').value) || 10);
+        const paidTerms = clamp(Number(document.getElementById('in-paid').value) || 0, 0, totalTerms);
+        state.installments.push({
+          id: 'inst_' + Date.now(),
+          name: document.getElementById('in-name').value.trim(),
+          monthly: Math.max(1, Number(document.getElementById('in-mo').value) || 0),
+          accountName: document.getElementById('in-acc').value.trim() || 'บัตรเครดิต',
+          paidTerms, totalTerms,
+        });
+        saveState(); closeModal(); showToast('เพิ่มรายการผ่อนเรียบร้อยแล้ว'); render();
+      };
+    }
+
+    /* =========================================================================
+       7. REAL GEMINI AI COPILOT (BYOK · Interactions API v1 · Local-Only Key)
+       ========================================================================= */
+    const GEMINI_KEY_STORAGE = 'debt_os_gemini_api_key_v1';
+    const GEMINI_MODEL_STORAGE = 'debt_os_gemini_model_v1';
+    const GEMINI_MODELS = [
+      { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (แนะนำ · เร็วและฉลาดสมดุล)' },
+      { id: 'gemini-4-neon', label: 'Gemini 4 Neon (วิเคราะห์เชิงลึกขั้นสูง)' },
+      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (เร็วสุด ประหยัดโควต้า)' },
+    ];
+    function getGeminiConfig() {
+      let apiKey = '', model = 'gemini-4-hydrogen';
+      try {
+        apiKey = (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
+        const savedM = (localStorage.getItem(GEMINI_MODEL_STORAGE) || '').trim();
+        if (GEMINI_MODELS.some((m) => m.id === savedM)) model = savedM;
+      } catch {}
+      return { apiKey, model, enabled: Boolean(apiKey) };
+    }
+
+    function openGeminiKeyModal() {
+      const cfg = getGeminiConfig();
+      let showKey = false;
+      const draw = () => {
+        openModal(`
+          <div class="panel w-full max-w-md p-6 space-y-4">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full badge-gold">BYOK · Gemini Interactions API v1</span>
+                <h2 class="text-base font-bold mt-1.5">เชื่อมต่อ Gemini AI จริงให้โค้ชส่วนตัว</h2>
+              </div>
+              <button id="m-x" class="text-lg cursor-pointer px-1" style="color:var(--ink-muted)">×</button>
+            </div>
+            <p class="text-xs leading-relaxed" style="color:var(--ink-muted)">
+              ใส่ API Key จาก <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--gold);text-decoration:underline">Google AI Studio</a> เพื่ออัปเกรดโค้ช AI ให้วิเคราะห์พอร์ตหนี้และบิลจริงของคุณแบบสนทนาอัจฉริยะ (Key เก็บเฉพาะในเบราว์เซอร์ของคุณและส่งตรงไป Google API โดยตั้งค่า <code>store: false</code> ไม่เก็บประวัติบนเซิร์ฟเวอร์)
+            </p>
+            <form id="gem-key-form" class="space-y-3 text-xs">
+              <div>
+                <label class="block mb-1 font-semibold" style="color:var(--ink-muted)">Gemini API Key</label>
+                <div class="flex gap-2">
+                  <input id="gem-key-in" type="${showKey ? 'text' : 'password'}" value="${esc(cfg.apiKey)}" placeholder="AIzaSy..." autocomplete="off" class="lux-input flex-1 font-mono" />
+                  <button type="button" id="gem-key-tog" class="btn-silk px-3 shrink-0">${showKey ? 'ซ่อน' : 'แสดง'}</button>
+                </div>
+              </div>
+              <div>
+                <label class="block mb-1 font-semibold" style="color:var(--ink-muted)">เลือกโมเดล Gemini</label>
+                <select id="gem-model-sel" class="lux-input">
+                  ${GEMINI_MODELS.map((m) => `<option value="${m.id}" ${m.id === cfg.model ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="flex items-center justify-between gap-2 pt-2 hairline-t">
+                ${cfg.enabled ? `<button type="button" id="gem-key-clear" class="text-xs font-semibold cursor-pointer" style="color:var(--terracotta)">ลบ Key (กลับโหมดออฟไลน์)</button>` : '<span></span>'}
+                <div class="flex gap-2">
+                  <button type="button" id="m-c" class="btn-silk px-3.5 py-2 text-xs">ยกเลิก</button>
+                  <button type="submit" class="btn-espresso px-4 py-2 text-xs">บันทึก &amp; เชื่อมต่อ</button>
+                </div>
+              </div>
+            </form>
+          </div>
+        `);
+        document.getElementById('m-x').onclick = closeModal;
+        document.getElementById('m-c').onclick = closeModal;
+        document.getElementById('gem-key-tog').onclick = () => {
+          cfg.apiKey = (document.getElementById('gem-key-in').value || '').trim();
+          cfg.model = document.getElementById('gem-model-sel').value;
+          showKey = !showKey; draw();
+        };
+        const clrBtn = document.getElementById('gem-key-clear');
+        if (clrBtn) clrBtn.onclick = () => {
+          try { localStorage.removeItem(GEMINI_KEY_STORAGE); } catch {}
+          closeModal(); showToast('ลบ Gemini API Key แล้ว (สลับกลับโหมดออฟไลน์ฟรี)'); render();
+        };
+        document.getElementById('gem-key-form').onsubmit = (e) => {
+          e.preventDefault();
+          const k = (document.getElementById('gem-key-in').value || '').trim();
+          const m = document.getElementById('gem-model-sel').value;
+          if (!k) { showToast('กรุณากรอก Gemini API Key ก่อน', 'warning'); return; }
+          try { localStorage.setItem(GEMINI_KEY_STORAGE, k); localStorage.setItem(GEMINI_MODEL_STORAGE, m); } catch {}
+          closeModal(); showToast(`เชื่อมต่อ ${m} เรียบร้อย! ลองถามโค้ช AI ได้เลย`); render();
+        };
+      };
+      draw();
+    }
+
+    function extractTextFromInteractionResponse(data) {
+      if (!data) return '';
+      if (typeof data.output_text === 'string' && data.output_text.trim()) return data.output_text.trim();
+      if (Array.isArray(data.steps)) {
+        const texts = [];
+        for (const step of data.steps) {
+          if (step && step.type === 'model_output' && Array.isArray(step.content)) {
+            for (const part of step.content) {
+              if (part && part.type === 'text' && part.text) texts.push(part.text);
+            }
+          }
+        }
+        if (texts.length) return texts.join('\n').trim();
+      }
+      if (Array.isArray(data.outputs)) {
+        const texts = data.outputs.filter((o) => o && o.text).map((o) => o.text);
+        if (texts.length) return texts.join('\n').trim();
+      }
+      return '';
+    }
+
+    async function callGeminiCopilot(userQuery) {
+      const cfg = getGeminiConfig();
+      if (!cfg.enabled) return null;
+      const m = getPortfolioMetrics();
+      const car = computeCarReadiness(m, m.totalDebt);
+      const an = getAllScannedAnalytics();
+      const insts = getDetectedInstallments();
+      const cmp = getMonthlyStatementComparison();
+      const contextSummary = {
+        nickname: (state.profile && state.profile.nickname) || 'คุณ',
+        dreamGoal: (state.profile && state.profile.dreamGoal) || '',
+        monthlyIncome: Math.round(m.monthlyIncome),
+        debtBudget: Math.round(m.debtBudget),
+        totalDebt: Math.round(m.totalDebt),
+        monthlyInterest: Math.round(m.monthlyInterest),
+        dsrPct: Number(m.dsrPct.toFixed(1)),
+        botCap5x: Math.round(m.botCap),
+        activePayoffMonths: m.activeSim.months,
+        accounts: state.accounts.map((a) => ({ name: a.name, bank: a.bankId, type: a.type, balance: Math.round(a.balance), apr: a.apr, minPayment: Math.round(a.minPayment), dueDay: a.dueDay })),
+        carReadiness: { status: car.status, score: car.readinessScore, maxFinanceLoan: Math.round(car.maxFinanceLoan), debtToReduce: Math.round(car.debtToReduceForTarget) },
+        scannedBills: an.billCount > 0 ? {
+          billCount: an.billCount, totalSpend: Math.round(an.totalSpend), interestFees: Math.round(an.interestTotal),
+          topCategories: an.categories.slice(0, 5).map((c) => ({ category: c.category, total: Math.round(c.total), count: c.count })),
+          topCharges: an.spendItems.slice().sort((a, b) => b.amount - a.amount).slice(0, 6).map((x) => ({ desc: x.description, amt: Math.round(x.amount), cat: x.category })),
+          recurringCount: an.recurringItems.length,
+        } : null,
+        monthlyCompare: cmp ? { prevSpend: cmp.prev.spendTotal, currSpend: cmp.curr.spendTotal, diffPct: Number(cmp.spendPct.toFixed(1)) } : null,
+        installments: insts.slice(0, 6).map((x) => ({ name: x.name, monthly: Math.round(x.monthly), paid: x.paidTerms, total: x.totalTerms, end: x.endLabel })),
+      };
+
+      const systemInstruction = 'คุณคือ DEBT OS AI Financial Copilot ที่ปรึกษาการปลดหนี้และการเงินส่วนบุคคลของประเทศไทย ตอบเป็นภาษาไทยที่กระชับ ชัดเจน จริงใจ ใช้ตัวเลขจริงจากพอร์ตผู้ใช้เท่านั้น (ห้ามมโนตัวเลข) แนะนำขั้นตอนลงมือทำได้จริง 2-4 ข้อ (ความยาวไม่เกิน 180 คำ ไม่ใช้ Markdown heading ใหญ่)';
+      const resp = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.apiKey },
+        body: JSON.stringify({
+          model: cfg.model,
+          system_instruction: systemInstruction,
+          input: `ข้อมูลพอร์ตจริงของผู้ใช้ (JSON):\n${JSON.stringify(contextSummary)}\n\nคำถามของผู้ใช้: ${userQuery}`,
+          store: false,
+        }),
+      });
+      if (!resp.ok) {
+        const errTxt = await resp.text().catch(() => '');
+        throw new Error(`HTTP ${resp.status}: ${errTxt.slice(0, 120)}`);
+      }
+      const data = await resp.json();
+      const text = extractTextFromInteractionResponse(data);
+      if (!text) throw new Error('ไม่ได้รับข้อความตอบกลับจาก Gemini');
+      const fallback = generateCopilotReply(userQuery);
+      return {
+        title: `✨ โค้ช Gemini (${cfg.model})`,
+        body: text,
+        actions: fallback.actions || [],
+      };
+    }
+
+    /* =========================================================================
+       8. GLOBAL QUICK SEARCH MODAL (⌘K / Ctrl+K)
+       ========================================================================= */
+    function openQuickSearchModal() {
+      let q = '';
+      const quickCommands = [
+        { label: '📷 สแกนใบแจ้งยอด / PDF / รูป (AI OCR)', sub: 'อัปโหลดหลายไฟล์และแยกรายการอัตโนมัติ', run: () => openZeroFrictionModal('ocr') },
+        { label: '✨ เปิดแชทโค้ช AI ส่วนตัว', sub: 'วิเคราะห์พอร์ตและบิลที่สแกน', run: () => { state.ui.activeTab = 'copilot'; saveState(); render(); } },
+        { label: '🔑 ตั้งค่า Gemini API Key (BYOK)', sub: 'เชื่อมโค้ช Gemini 4 จริงในเครื่อง', run: () => openGeminiKeyModal() },
+        { label: '🔄 จำลองโอนยอดบัตร 0% / Hair-Cut', sub: 'คำนวณจุดคุ้มทุนและออกใบเสนอเจรจาธนาคาร', run: () => { state.ui.activeTab = 'consolidate'; state.consolidation.subTab = 'bt'; saveState(); render(); } },
+        { label: '📸 สร้างการ์ดสรุปความคืบหน้า (PNG)', sub: 'แชร์ความคืบหน้าแบบซ่อนยอดบาทจริงได้', run: () => openProgressCardModal() },
+        { label: '🔒 ตั้งค่า / ล็อกรหัส PIN 4 หลัก', sub: 'ล็อกหน้าจอกันคนแอบดูยอดหนี้', run: () => { if (getStoredPinHash()) openPinLockScreen(); else openPinSetupModal(); } },
+        { label: '📅 ส่งออกแจ้งเตือนวันครบกำหนด (.ics)', sub: 'เพิ่มลง Apple / Google Calendar', run: () => { const m = getPortfolioMetrics(); downloadFile('debt-os-due-reminders.ics', buildCalendarIcs(m.activeAccs), 'text/calendar;charset=utf-8'); showToast('ดาวน์โหลดไฟล์ .ics เรียบร้อย'); } },
+      ];
+      const an = getAllScannedAnalytics();
+      const draw = (refocus = false) => {
+        const sq = q.trim().toLowerCase();
+        const matchAccs = (state.accounts || []).filter((a) => !sq || a.name.toLowerCase().includes(sq) || getBank(a.bankId).name.toLowerCase().includes(sq)).slice(0, 5);
+        const matchItems = sq
+          ? an.allItems.filter((it) => `${it.description} ${it.category} ${it.date} ${it.accountName}`.toLowerCase().includes(sq)).slice(0, 8)
+          : [];
+        const matchCmds = quickCommands.filter((c) => !sq || `${c.label} ${c.sub}`.toLowerCase().includes(sq)).slice(0, sq ? 4 : 6);
+        openModal(`
+          <div class="panel w-full max-w-xl p-5 space-y-4 max-h-[86vh] overflow-y-auto">
+            <div class="flex items-center gap-2.5 pb-3 hairline-b">
+              <span class="text-sm">🔍</span>
+              <input id="qs-input" type="text" value="${esc(q)}" placeholder="ค้นหาบัญชี, รายการจากบิล (เช่น shopee, starbucks, 7976) หรือคำสั่งลัด..." class="w-full bg-transparent outline-none text-sm font-medium" style="color:var(--ink)" />
+              <span class="text-[11px] px-2 py-0.5 rounded-md soft-well shrink-0" style="color:var(--ink-muted)">ESC</span>
+            </div>
+
+            ${matchAccs.length ? `
+              <div class="space-y-1.5">
+                <div class="text-[11px] font-bold uppercase tracking-wider" style="color:var(--ink-muted)">บัญชีหนี้ (${matchAccs.length})</div>
+                <div class="space-y-1">
+                  ${matchAccs.map((a) => `
+                    <button type="button" data-qs-acc="${a.id}" class="w-full soft-well px-3 py-2 flex items-center justify-between gap-2 text-left text-xs cursor-pointer hover:border-[var(--gold)]">
+                      <span class="font-bold truncate flex items-center gap-1.5"><span class="bank-dot" style="background:${getBankColor(a.bankId)}"></span>${esc(a.name)} <span class="font-normal" style="color:var(--ink-muted)">(${esc(getBank(a.bankId).short)})</span></span>
+                      <span class="font-bold shrink-0 amt">${fmtBaht(a.balance)} · ${fmtPct(a.apr, 1)}</span>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+
+            ${matchItems.length ? `
+              <div class="space-y-1.5">
+                <div class="text-[11px] font-bold uppercase tracking-wider" style="color:var(--ink-muted)">รายการจากบิลที่สแกน (${matchItems.length})</div>
+                <div class="space-y-1">
+                  ${matchItems.map((it) => `
+                    <button type="button" data-qs-scan="${it.accountId}" class="w-full soft-well px-3 py-2 flex items-center justify-between gap-2 text-left text-xs cursor-pointer">
+                      <div class="min-w-0">
+                        <div class="font-semibold truncate">${esc(it.description)}</div>
+                        <div class="text-[11px]" style="color:var(--ink-muted)">${esc(it.date || 'สรุปยอด')} · ${esc(it.category)} · ${esc(it.accountName)}</div>
+                      </div>
+                      <span class="font-bold shrink-0" style="color:${it.isCredit ? 'var(--sage)' : it.kind === 'interest_fee' ? 'var(--terracotta)' : 'var(--ink)'}">${it.isCredit ? '-' : ''}${fmtBahtExact(it.amount)}</span>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+
+            ${matchCmds.length ? `
+              <div class="space-y-1.5">
+                <div class="text-[11px] font-bold uppercase tracking-wider" style="color:var(--ink-muted)">คำสั่งลัด</div>
+                <div class="space-y-1">
+                  ${matchCmds.map((c, idx) => `
+                    <button type="button" data-qs-cmd="${idx}" class="w-full soft-well px-3 py-2 flex items-center justify-between gap-2 text-left text-xs cursor-pointer">
+                      <div><div class="font-semibold">${c.label}</div><div class="text-[11px]" style="color:var(--ink-muted)">${c.sub}</div></div>
+                      <span style="color:var(--gold)">→</span>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+
+            ${!matchAccs.length && !matchItems.length && !matchCmds.length ? `<div class="py-6 text-center text-xs" style="color:var(--ink-muted)">ไม่พบผลลัพธ์สำหรับ "${esc(q)}"</div>` : ''}
+          </div>
+        `);
+        const inp = document.getElementById('qs-input');
+        if (inp) {
+          inp.oninput = (e) => { q = e.target.value; draw(true); };
+          inp.focus();
+          if (refocus) inp.setSelectionRange(inp.value.length, inp.value.length);
+        }
+        document.querySelectorAll('[data-qs-acc]').forEach((b) => { b.onclick = () => { closeModal(); openPaymentModal(b.dataset.qsAcc); }; });
+        document.querySelectorAll('[data-qs-scan]').forEach((b) => { b.onclick = () => { closeModal(); openScannedItemsModal(b.dataset.qsScan); }; });
+        document.querySelectorAll('[data-qs-cmd]').forEach((b) => { b.onclick = () => { const c = matchCmds[Number(b.dataset.qsCmd)]; closeModal(); if (c) c.run(); }; });
+      };
+      draw(false);
     }
 
     const THAI_PDF_PASSWORD_HINTS = {
@@ -2096,6 +2613,9 @@
           <!-- STATEMENT ANALYTICS HUB (Cross-Bill Spending & Subscriptions) -->
           ${renderStatementAnalyticsHubHtml(metrics)}
 
+          <!-- 0% INSTALLMENT TRACKER -->
+          ${renderInstallmentTrackerHtml()}
+
           <!-- ANALYTICS -->
           <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div class="lg:col-span-5 panel p-6 space-y-5">
@@ -2170,6 +2690,7 @@
       ];
 
       const msgs = state.copilot.messages || [];
+      const gemCfg = getGeminiConfig();
 
       return `
         <div class="rise-in space-y-6">
@@ -2180,6 +2701,9 @@
                 <div class="flex flex-wrap items-center gap-2 text-xs">
                   <span class="px-2.5 py-0.5 rounded-full badge-gold font-bold uppercase tracking-wider">AI Debt Rescue Copilot</span>
                   <span class="px-2.5 py-0.5 rounded-full ${sev.cls} font-semibold">${sev.label}</span>
+                  <button id="btn-gemini-cfg" type="button" class="px-2.5 py-0.5 rounded-full cursor-pointer font-semibold ${gemCfg.enabled ? 'badge-sage' : 'btn-silk'}">
+                    ${gemCfg.enabled ? `✨ Gemini AI: ${gemCfg.model}` : '🔑 เชื่อมต่อ Gemini AI (BYOK)'}
+                  </button>
                 </div>
                 <h2 class="text-xl sm:text-2xl font-bold tracking-tight">โค้ช AI วิเคราะห์พอร์ตของ${esc(state.profile.nickname)} และพร้อมสั่งการทันที</h2>
                 <p class="text-xs sm:text-sm leading-relaxed" style="color:var(--ink-muted)">
@@ -3547,11 +4071,23 @@
                       <div class="text-xs font-bold">บัญชีที่จะนำเข้าสู่พอร์ต (${extractedItems.length} บัญชี)</div>
                       <button type="button" id="ocr-add-row" class="btn-silk px-2.5 py-1 text-xs">+ เพิ่มบัญชีจากไฟล์นี้</button>
                     </div>
-                    ${extractedItems.map((it, idx) => `
-                      <div class="soft-well p-4 space-y-2.5 text-xs">
-                        <div class="flex items-center justify-between gap-2">
-                          <span class="font-bold" style="color:var(--gold)">บัญชี #${idx + 1}</span>
-                          ${extractedItems.length > 1 ? `<button type="button" data-ex-del="${idx}" class="text-xs cursor-pointer font-semibold" style="color:var(--terracotta)">ลบรายการนี้</button>` : ''}
+                    ${extractedItems.map((it, idx) => {
+                      const matchedAcc = it.matchAccId ? state.accounts.find((a) => a.id === it.matchAccId) : null;
+                      return `
+                      <div class="soft-well p-4 space-y-2.5 text-xs" style="${matchedAcc && it.updateExisting ? 'border-color:var(--sage);' : ''}">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="font-bold" style="color:var(--gold)">บัญชี #${idx + 1}</span>
+                            ${matchedAcc ? `
+                              <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${it.updateExisting ? 'badge-sage' : 'badge-amber'}">
+                                ${it.updateExisting ? `🔄 อัปเดตบัญชีเดิม "${esc(matchedAcc.name)}" (${fmtBaht(matchedAcc.balance)} → ${fmtBaht(it.balance)})` : `สร้างใหม่ (ซ้ำกับ "${esc(matchedAcc.name)}")`}
+                              </span>
+                            ` : ''}
+                          </div>
+                          <div class="flex items-center gap-2">
+                            ${matchedAcc ? `<button type="button" data-ex-mode="${idx}" class="btn-silk px-2 py-0.5 text-[11px]">${it.updateExisting ? 'เปลี่ยนเป็นสร้างใหม่' : 'เปลี่ยนเป็นอัปเดตเดิม'}</button>` : ''}
+                            ${extractedItems.length > 1 ? `<button type="button" data-ex-del="${idx}" class="text-xs cursor-pointer font-semibold" style="color:var(--terracotta)">ลบรายการนี้</button>` : ''}
+                          </div>
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           <div>
@@ -3578,7 +4114,8 @@
                           <div><label style="color:var(--ink-muted)">ครบกำหนด (วันที่)</label><input data-ex-i="${idx}" data-ex-k="dueDay" type="number" min="1" max="31" value="${it.dueDay || 15}" class="lux-input !py-1 !text-xs mt-0.5" /></div>
                         </div>
                       </div>
-                    `).join('')}
+                      `;
+                    }).join('')}
                   </div>
                   <div class="flex justify-between gap-2 pt-2 hairline-t">
                     <button id="ocr-back" class="btn-silk px-4 py-2 text-xs">← นำเข้าไฟล์อื่น</button>
@@ -3704,11 +4241,17 @@
           if (el && msg) el.textContent = msg;
         };
 
+        const annotateMatchedAccounts = (list) => (list || []).map((it) => {
+          const m = findMatchingAccount(it);
+          return m ? { ...it, matchAccId: m.id, updateExisting: true } : { ...it, matchAccId: null, updateExisting: false };
+        });
+
         const finishParsed = (text, filename, okMsg, warnMsg, meta = {}) => {
           scanFilterKind = 'all';
           scanShowRaw = false;
+          scanSearchQuery = '';
           scanReport = parseStatementLineItems(text, filename, { fileName: filename, ...meta });
-          extractedItems = parseUploadedStatementText(text, filename, scanReport);
+          extractedItems = annotateMatchedAccounts(parseUploadedStatementText(text, filename, scanReport));
           const itemCount = (scanReport.items || []).length;
           const hasUnparsed = extractedItems.some((it) => it.unparsed) && itemCount === 0;
           extractedIsWarning = hasUnparsed;
@@ -3883,7 +4426,7 @@
             summary: summarizeScanItems(combinedItems),
             rawLines: combinedRaw,
           };
-          extractedItems = combinedAccounts.length ? combinedAccounts : [{ name: 'บัญชีจากเอกสาร', bankId: 'OTHER', type: 'credit_card', balance: 0, apr: 16, minPayment: 0, dueDay: 15, creditLimit: 0, source: 'ocr', unparsed: true }];
+          extractedItems = annotateMatchedAccounts(combinedAccounts.length ? combinedAccounts : [{ name: 'บัญชีจากเอกสาร', bankId: 'OTHER', type: 'credit_card', balance: 0, apr: 16, minPayment: 0, dueDay: 15, creditLimit: 0, source: 'ocr', unparsed: true }]);
           extractedIsWarning = skippedLocked.length > 0 || (combinedItems.length === 0 && extractedItems.every((x) => x.unparsed));
           extractedBanner = `สแกนรวม ${files.length} ไฟล์เสร็จสิ้น · พบ ${extractedItems.length} บัญชี และ ${combinedItems.length} รายการ${skippedLocked.length ? ` (ข้ามไฟล์ PDF ติดรหัสผ่าน ${skippedLocked.length} ไฟล์ — อัปโหลดแยกทีละไฟล์เพื่อปลดล็อก)` : ''}`;
           renderInner();
@@ -3959,6 +4502,15 @@
           inp.oninput = onChange;
           inp.onchange = onChange;
         });
+        document.querySelectorAll('[data-ex-mode]').forEach((b) => {
+          b.onclick = () => {
+            const idx = Number(b.dataset.exMode);
+            if (extractedItems && extractedItems[idx]) {
+              extractedItems[idx].updateExisting = !extractedItems[idx].updateExisting;
+              renderInner();
+            }
+          };
+        });
         document.querySelectorAll('[data-ex-del]').forEach((b) => {
           b.onclick = () => {
             const idx = Number(b.dataset.exDel);
@@ -3975,7 +4527,7 @@
             name: `บัญชีเพิ่มเติม #${extractedItems.length + 1}`,
             bankId: first.bankId || 'OTHER',
             type: 'credit_card',
-            balance: 0, apr: 16, minPayment: 0, dueDay: 15, creditLimit: 0, source: 'ocr', unparsed: true,
+            balance: 0, apr: 16, minPayment: 0, dueDay: 15, creditLimit: 0, source: 'ocr', unparsed: true, matchAccId: null, updateExisting: false,
           });
           renderInner();
         };
@@ -3996,24 +4548,53 @@
             summary: summarizeScanItems(savedItems),
             rawLines: (scanReport.rawLines || []).slice(0, 120),
           } : null;
+          let updatedCount = 0, addedCount = 0;
+          const curYm = (state.calendar && state.calendar.month) || getTodayYmDay().ym;
           for (const it of valid) {
-            const acc = {
-              id: 'ocr_' + Date.now() + '_' + Math.floor(Math.random() * 999),
-              name: it.name || 'บัญชีนำเข้า',
-              bankId: it.bankId || 'OTHER',
-              type: it.type || (it.apr >= 22 ? 'cash_card' : 'credit_card'),
-              balance: Number(it.balance) || 0,
-              apr: Number(it.apr) || 16,
-              minPayment: Number(it.minPayment) || Math.max(300, Math.round(Number(it.balance) * 0.08)),
-              dueDay: clamp(Number(it.dueDay) || 15, 1, 31),
-              creditLimit: Number(it.creditLimit) || Math.round(Number(it.balance) * 1.25),
-              source: 'ocr',
-              ...(compactReport ? { scannedReport: compactReport } : {}),
-            };
-            state.accounts.push(acc);
-            state.consolidation.selectedIds.push(acc.id);
+            const existing = (it.updateExisting && it.matchAccId) ? state.accounts.find((a) => a.id === it.matchAccId) : null;
+            if (existing) {
+              // Archive previous scanned statement snapshot for monthly comparison
+              if (existing.scannedReport && (existing.scannedReport.items || []).length) {
+                if (!Array.isArray(existing.scanHistory)) existing.scanHistory = [];
+                existing.scanHistory.push(buildScanSnapshot(existing.scannedReport, existing.balance, existing.scannedMonth || curYm));
+                if (existing.scanHistory.length > 12) existing.scanHistory = existing.scanHistory.slice(-12);
+              }
+              existing.balance = Number(it.balance) || existing.balance;
+              existing.apr = Number(it.apr) || existing.apr;
+              existing.minPayment = Number(it.minPayment) || Math.max(300, Math.round(existing.balance * 0.08));
+              existing.dueDay = clamp(Number(it.dueDay) || existing.dueDay, 1, 31);
+              if (Number(it.creditLimit) > 0) existing.creditLimit = Number(it.creditLimit);
+              existing.source = 'ocr';
+              existing.scannedMonth = curYm;
+              if (compactReport) existing.scannedReport = compactReport;
+              updatedCount++;
+            } else {
+              const acc = {
+                id: 'ocr_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+                name: it.name || 'บัญชีนำเข้า',
+                bankId: it.bankId || 'OTHER',
+                type: it.type || (it.apr >= 22 ? 'cash_card' : 'credit_card'),
+                balance: Number(it.balance) || 0,
+                apr: Number(it.apr) || 16,
+                minPayment: Number(it.minPayment) || Math.max(300, Math.round(Number(it.balance) * 0.08)),
+                dueDay: clamp(Number(it.dueDay) || 15, 1, 31),
+                creditLimit: Number(it.creditLimit) || Math.round(Number(it.balance) * 1.25),
+                source: 'ocr',
+                scannedMonth: curYm,
+                scanHistory: [],
+                ...(compactReport ? { scannedReport: compactReport } : {}),
+              };
+              state.accounts.push(acc);
+              state.consolidation.selectedIds.push(acc.id);
+              addedCount++;
+            }
           }
-          clearPreviewUrl(); saveState(); closeModal(); launchConfetti('normal'); showToast(`นำเข้า ${valid.length} บัญชีจริง${compactReport && compactReport.items.length ? ` (พร้อม ${compactReport.items.length} รายการจากไฟล์)` : ''} เข้าพอร์ตเรียบร้อย!`); render();
+          clearPreviewUrl(); saveState(); closeModal(); launchConfetti('normal');
+          const msgParts = [];
+          if (updatedCount) msgParts.push(`อัปเดต ${updatedCount} บัญชีเดิม (ไม่สร้างซ้ำ)`);
+          if (addedCount) msgParts.push(`เพิ่ม ${addedCount} บัญชีใหม่`);
+          showToast(`${msgParts.join(' · ')}${compactReport && compactReport.items.length ? ` · ${compactReport.items.length} รายการ` : ''}!`);
+          render();
         };
 
         // Your Data bindings (links ONLY to user's real accounts — zero fabricated accounts)
@@ -4723,13 +5304,37 @@
           executeCopilotAction(b.dataset.aiExec, payload);
         };
       });
-      const askCopilot = (text) => {
+      const askCopilot = async (text) => {
         const clean = (text || '').trim(); if (!clean) return;
-        const reply = generateCopilotReply(clean);
+        const cfg = getGeminiConfig();
         state.copilot.messages.push({ role: 'user', text: clean });
+        if (cfg.enabled) {
+          const loadingId = 'ai_loading_' + Date.now();
+          state.copilot.messages.push({ role: 'ai', _loadingId: loadingId, title: `✨ กำลังปรึกษา ${cfg.model}...`, body: 'กำลังวิเคราะห์ยอดหนี้ บิลที่สแกน และรายการผ่อนของคุณ...' });
+          saveState(); render();
+          try {
+            const reply = await callGeminiCopilot(clean);
+            state.copilot.messages = state.copilot.messages.filter((m) => m._loadingId !== loadingId);
+            state.copilot.messages.push({ role: 'ai', ...reply });
+            saveState(); render();
+            return;
+          } catch (err) {
+            state.copilot.messages = state.copilot.messages.filter((m) => m._loadingId !== loadingId);
+            showToast(`เชื่อมต่อ Gemini ไม่สำเร็จ (${String(err.message || '').slice(0, 60)}) — ตอบด้วยโหมดออฟไลน์แทน`, 'warning');
+          }
+        }
+        const reply = generateCopilotReply(clean);
         state.copilot.messages.push({ role: 'ai', ...reply });
         saveState(); render();
       };
+      const gemCfgBtn = document.getElementById('btn-gemini-cfg'); if (gemCfgBtn) gemCfgBtn.onclick = openGeminiKeyModal;
+      const addInstBtn = document.getElementById('btn-add-inst'); if (addInstBtn) addInstBtn.onclick = openAddInstallmentModal;
+      document.querySelectorAll('[data-del-inst]').forEach((b) => {
+        b.onclick = () => {
+          state.installments = (state.installments || []).filter((x) => x.id !== b.dataset.delInst);
+          saveState(); showToast('ลบรายการผ่อนแล้ว', 'warning'); render();
+        };
+      });
       document.querySelectorAll('[data-ai-q]').forEach((b) => { b.onclick = () => askCopilot(b.dataset.aiQ); });
       const aiForm = document.getElementById('ai-chat-form');
       if (aiForm) aiForm.onsubmit = (e) => { e.preventDefault(); const inp = document.getElementById('ai-chat-input'); if (inp) askCopilot(inp.value); };
@@ -4863,8 +5468,25 @@
     document.getElementById('btn-onboard-top').onclick = () => openZeroFrictionModal('ocr');
     document.getElementById('btn-add').onclick = () => openAccountModal(null);
     document.getElementById('btn-profile').onclick = openProfileModal;
+    document.getElementById('btn-quick-search').onclick = openQuickSearchModal;
     document.getElementById('btn-privacy').onclick = () => { state.ui.privacyMode = !state.ui.privacyMode; saveState(); render(); showToast(state.ui.privacyMode ? 'ซ่อนยอดเงินแล้ว' : 'แสดงยอดเงินปกติแล้ว'); };
     document.getElementById('btn-pin-lock').onclick = () => { if (getStoredPinHash()) openPinLockScreen(); else openPinSetupModal(); };
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (!getStoredPinHash() || pinUnlockedInSession) openQuickSearchModal();
+      } else if (e.key === 'Escape') {
+        const mRoot = document.getElementById('modal-root');
+        if (mRoot && !mRoot.classList.contains('hidden')) closeModal();
+      }
+    });
+
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && window.location && /^https?:/.test(window.location.protocol)) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
 
     render();
     if (getStoredPinHash() && !pinUnlockedInSession) openPinLockScreen();
